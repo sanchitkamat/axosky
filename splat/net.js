@@ -1,0 +1,139 @@
+// Party networking and the referee. One phone hosts; the others connect straight to it (WebRTC).
+const q = new URLSearchParams(location.search), PRE = 'splathouse-v1-';
+const opts = () => { const p = q.get('peer'); if (!p) return { debug: 0 }; const [host, port] = p.split(':'); return { host, port: +port, path: '/', secure: false, debug: 0, config: { iceServers: [] } }; };
+const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ', newCode = () => Array.from({ length: 4 }, () => ABC[Math.random() * ABC.length | 0]).join('');
+export const MAX = 5;
+export const WEAPONS = {
+  tomato: { name: 'Tomato', dmg: 20, mag: 8, reload: 1400, rate: 360, flight: 430, size: 1 },
+  egg: { name: 'Egg', dmg: 10, mag: 3, reload: 2200, rate: 600, flight: 380, size: .8 },
+  melon: { name: 'Melon', dmg: 55, mag: 1, reload: 0, rate: 900, flight: 650, size: 1.7 },
+};
+const ZONE = { head: 2, body: 1, limb: .7 };
+
+export function createReferee(send) { // send(event) reaches every player, this phone included
+  const S = { phase: 'lobby', mode: 'ffa', mins: 5, left: 0, code: '', practice: false, rotten: null, players: [] };
+  const sigs = {}, priv = {}; let endAt = 0, timer, dirty = true, lastSend = 0, lastTick = Date.now();
+  const P = id => S.players.find(p => p.id === id), live = () => S.players.filter(p => p.on && !p.out);
+  const push = () => { S.left = Math.max(0, endAt - Date.now()); send({ t: 'state', S }); dirty = false; lastSend = Date.now(); };
+  const reset = p => Object.assign(p, { hp: 100, alive: true, out: false, lives: 3, k: 0, d: 0, shots: 0, hits: 0, heads: 0, blocks: 0, dealt: 0, rot: 0, streak: 0, pan: false });
+  function join(id, name, col, bot) {
+    let p = P(id);
+    if (p) { p.on = true; p.name = name; }
+    else {
+      if (S.players.length >= MAX) return 'That party is full (5 players).';
+      if (S.phase !== 'lobby' && !bot) return 'That match has already started. Join when it ends.';
+      const used = S.players.map(p => p.col); if (used.includes(col)) col = [0, 1, 2, 3, 4].find(c => !used.includes(c));
+      p = reset({ id, name, col, on: true, bot: !!bot }); S.players.push(p);
+    }
+    priv[id] = { safe: 0, stun: 0, last: 0 }; dirty = true; push(); send({ t: 'sigs', sigs }); return null;
+  }
+  function leave(id) {
+    const p = P(id); if (!p) return;
+    if (S.phase === 'lobby') { S.players.splice(S.players.indexOf(p), 1); delete sigs[id]; } else { p.on = false; if (S.rotten === id) passRot(live()[0]?.id); }
+    push();
+  }
+  const passRot = id => { S.rotten = id ?? null; };
+  function start() {
+    if (S.phase === 'count' || S.phase === 'play') return; S.players = S.players.filter(p => p.on); S.players.forEach(reset);
+    S.phase = 'count'; endAt = Date.now() + 4000; S.rotten = null; push();
+  }
+  function finish() { S.phase = 'end'; push(); }
+  function resolve(from, to, w, zone, gold) {
+    const a = P(from), b = P(to); if (S.phase !== 'play' || !a || !b || !b.alive || !b.on) return;
+    const now = Date.now(); if (now < priv[to].safe) return send({ t: 'ev', e: 'safe', from, to });
+    if (b.pan) { b.blocks++; dirty = true; return send({ t: 'ev', e: 'block', from, to, w }); }
+    a.hits++; if (zone === 'head') a.heads++;
+    if (S.mode === 'rot') {
+      if (S.rotten === from) { passRot(to); a.k++; priv[to].stun = now + 2500; priv[from].safe = now + 2500; send({ t: 'ev', e: 'hit', from, to, w: 'rotten', zone, dmg: 0, pass: true }); }
+      else { if (S.rotten === to) priv[to].stun = now + 1500; send({ t: 'ev', e: 'hit', from, to, w, zone, dmg: 0, stun: S.rotten === to ? 1500 : 0 }); }
+      dirty = true; return;
+    }
+    let dmg = Math.round(WEAPONS[w].dmg * ZONE[zone] * (gold ? 2 : 1) * (a.bot ? .5 : 1)); dmg = Math.min(dmg, b.hp); b.hp -= dmg; a.dealt += dmg;
+    const kill = b.hp <= 0; send({ t: 'ev', e: 'hit', from, to, w: gold && w === 'tomato' ? 'gold' : w, zone, dmg, kill, streak: kill ? a.streak + 1 : 0 });
+    if (kill) {
+      a.k++; a.streak++; b.d++; b.streak = 0; b.alive = false; b.pan = false; b.lives--;
+      if (S.mode === 'last' && b.lives <= 0) { b.out = true; if (live().length < 2) setTimeout(finish, 1200); }
+      else { b.back = 5; setTimeout(() => { if (S.phase !== 'play') return; b.hp = 100; b.alive = true; priv[to].safe = Date.now() + 2500; send({ t: 'ev', e: 'spawn', to }); push(); }, 5000); }
+    }
+    dirty = true;
+  }
+  function handle(id, m) {
+    const p = P(id); if (!p || !m) return;
+    if (m.t === 'throw' && S.phase === 'play' && p.alive && WEAPONS[m.w]) {
+      const now = Date.now(), v = priv[id]; if (now < v.stun || now - v.last < WEAPONS[m.w].rate * .6) return; v.last = now; p.shots++;
+      const zone = ZONE[m.zone] ? m.zone : 'body', to = P(m.to) && m.to !== id ? m.to : null;
+      if (!to) return; const f = WEAPONS[m.w].flight;
+      send({ t: 'ev', e: 'throw', from: id, to, w: S.rotten === id ? 'rotten' : m.gold ? 'gold' : m.w, f }); setTimeout(() => resolve(id, to, m.w, zone, m.gold), f);
+    } else if (m.t === 'pan') { p.pan = !!m.up && p.alive; dirty = true; }
+    else if (m.t === 'heal' && p.alive) { p.hp = Math.min(100, p.hp + 40); dirty = true; }
+    else if (m.t === 'sig' && Array.isArray(m.sig) && m.sig.length === 28 && P(m.of)) { const l = sigs[m.of] ||= []; l.push(m.sig.map(Number)); if (l.length > 6) l.splice(1, 1); P(m.of).seen = true; send({ t: 'sigs', sigs }); push(); }
+    else if (m.t === 'resig' && P(m.of)) { sigs[m.of] = []; P(m.of).seen = false; send({ t: 'sigs', sigs }); }
+  }
+  function tick() {
+    const now = Date.now(), dt = now - lastTick; lastTick = now;
+    if (S.phase === 'count' && now >= endAt) { S.phase = 'play'; endAt = now + S.mins * 60000; if (S.mode === 'rot') { const l = live(); passRot(l[Math.random() * l.length | 0].id); } push(); }
+    else if (S.phase === 'play') { if (S.rotten && P(S.rotten)) P(S.rotten).rot += dt / 1000; if (now >= endAt) finish(); }
+    if (dirty || now - lastSend > 1500) push();
+  }
+  timer = setInterval(tick, 100);
+  return { S, join, leave, handle, start, set(k, v) { S[k] = v; push(); }, lobby() { S.phase = 'lobby'; S.rotten = null; S.players = S.players.filter(p => p.on); push(); }, stop() { clearInterval(timer); } };
+}
+
+// hooks: {message(m), status(text|null), fatal(text)}
+export function hostParty(me, hooks, tries = 0) {
+  return new Promise((ok, no) => {
+    const code = newCode(), peer = new Peer(PRE + code, opts()), conns = new Map(); let ref, done = false;
+    const t = setTimeout(() => { if (!done) { peer.destroy(); no(Error('Could not reach the party server. Check your internet and try again.')); } }, 15000);
+    const all = m => { hooks.message(m); for (const c of conns.values()) if (c.open) c.send(m); };
+    peer.on('open', () => {
+      if (done) return; done = true; clearTimeout(t); ref = createReferee(all); ref.S.code = code; ref.join(me.id, me.name, me.col);
+      const beat = setInterval(() => { for (const [id, c] of conns) if (Date.now() - c.seen > 9000) { conns.delete(id); c.close(); ref.leave(id); } }, 2000);
+      ok({ code, ref, send: m => ref.handle(me.id, m), close() { clearInterval(beat); ref.stop(); all({ t: 'bye' }); setTimeout(() => peer.destroy(), 300); } });
+    });
+    peer.on('connection', c => {
+      let id; c.seen = Date.now();
+      c.on('data', m => {
+        c.seen = Date.now(); if (!m || typeof m !== 'object') return;
+        if (m.t === 'join') {
+          id = String(m.id).slice(0, 20); const old = conns.get(id); conns.set(id, c); if (old && old !== c) old.close();
+          const err = ref.join(id, String(m.name || 'Player').slice(0, 12), Math.min(4, Math.max(0, m.col | 0))); if (err) { conns.delete(id); c.send({ t: 'no', why: err }); }
+        } else if (m.t === 'quit') { conns.delete(id); ref.leave(id); } else if (id && m.t !== 'hi') ref.handle(id, m);
+      });
+      c.on('close', () => { if (id && conns.get(id) === c) { conns.delete(id); ref.leave(id); } });
+    });
+    peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch { } }, 1500); });
+    peer.on('error', e => {
+      if (e.type === 'unavailable-id' && tries < 4) { clearTimeout(t); peer.destroy(); hostParty(me, hooks, tries + 1).then(ok, no); }
+      else if (!done && e.type !== 'peer-unavailable') { done = true; clearTimeout(t); peer.destroy(); no(Error('Could not reach the party server. Check your internet and try again.')); }
+    });
+  });
+}
+export function joinParty(code, me, hooks) {
+  return new Promise((ok, no) => {
+    let peer, conn, joined = false, over = false, seen = 0, trying = 0, redial;
+    const fail = why => { if (over) return; over = true; clearInterval(beat); clearTimeout(redial); peer?.destroy(); joined ? hooks.fatal(why) : no(Error(why)); };
+    const again = () => { if (over) return; if (!joined && trying > 1) return fail('Could not connect to that party. Put all phones on the same Wi-Fi and try again.'); if (trying > 12) return fail('Lost the party. Ask the host to check their phone, then join again.'); if (joined) hooks.status('Reconnecting…'); clearTimeout(redial); redial = setTimeout(dial, joined ? 1200 : 300); };
+    function dial() {
+      trying++; try { peer?.destroy(); } catch { } const p = peer = new Peer(opts()); seen = Date.now();
+      p.on('open', () => {
+        const c = conn = p.connect(PRE + code, { reliable: true, serialization: 'json' });
+        c.on('open', () => c.send({ t: 'join', id: me.id, name: me.name, col: me.col }));
+        c.on('data', m => {
+          if (conn !== c) return; seen = Date.now(); if (m.t === 'no') return fail(m.why); if (m.t === 'bye') return fail('The host closed the party.');
+          if (m.t === 'state') { trying = 0; hooks.status(null); if (!joined) { joined = true; ok(api); } } hooks.message(m);
+        });
+        c.on('close', () => { if (conn === c) again(); });
+      });
+      p.on('error', e => { if (p !== peer) return; if (e.type === 'peer-unavailable' && !joined) fail('No party with the code ' + code + '. Check it with the host.'); else again(); });
+    }
+    const beat = setInterval(() => { if (conn?.open) conn.send({ t: 'hi' }); if (Date.now() - seen > (joined ? 7000 : 12000)) { seen = Date.now(); again(); } }, 2000);
+    const api = { code, send: m => { if (conn?.open) conn.send(m); }, close() { over = true; clearInterval(beat); clearTimeout(redial); if (conn?.open) conn.send({ t: 'quit' }); setTimeout(() => peer.destroy(), 300); } };
+    dial();
+  });
+}
+export function practice(me, hooks) {
+  const ref = createReferee(m => hooks.message(structuredClone(m))); ref.S.practice = true; ref.S.mins = 3; ref.S.code = 'SOLO';
+  ref.join(me.id, me.name, me.col); ['Beaky', 'Squawk', 'Pecky'].forEach((n, i) => ref.join('bot' + i, n, 1 + i, true));
+  const t = setInterval(() => { if (ref.S.phase !== 'play') return; const b = ref.S.players.filter(p => p.bot && p.alive); if (b.length) ref.handle(b[Math.random() * b.length | 0].id, { t: 'throw', w: Math.random() < .3 ? 'egg' : 'tomato', to: me.id, zone: 'body' }); }, 3200);
+  return { code: 'SOLO', ref, send: m => ref.handle(me.id, m), close() { clearInterval(t); ref.stop(); } };
+}

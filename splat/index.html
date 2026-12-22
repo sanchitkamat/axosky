@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Splathouse</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="description" content="A camera food fight for 2 to 5 phones. Join a party, find each other around the house, throw tomatoes.">
+<meta name="theme-color" content="#d81f3c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="home">
+<video id="cam" playsinline muted autoplay></video>
+<div id="flow" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<canvas id="fx"></canvas>
+<canvas id="goo"></canvas>
+
+<section id="home" class="screen">
+  <div class="poster" aria-hidden="true"><img id="heroTom" alt=""><img id="heroPan" alt=""><img id="heroEgg" alt=""></div>
+  <div class="panel">
+    <h1>Splathouse</h1>
+    <p class="lead">Your house. Your phones. A tomato fight.</p>
+    <label for="name">Your name</label>
+    <input id="name" maxlength="12" autocomplete="off" autocapitalize="words" placeholder="Name" enterkeyhint="done">
+    <div id="cols" role="radiogroup" aria-label="Your colour"></div>
+    <button id="create" class="big">Create a party</button>
+    <div class="join"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Party code"><button id="join" class="big alt">Join</button></div>
+    <button id="solo" class="text">Practise alone against crows</button>
+    <p id="msg" role="alert"></p>
+  </div>
+</section>
+
+<section id="lobby" class="screen">
+  <div class="panel wide">
+    <div class="cols2">
+      <div class="invite"><p>Party code</p><div id="lcode"></div><canvas id="qr" width="232" height="232" aria-label="QR code to join"></canvas><button id="share" class="alt">Share link</button></div>
+      <div class="party">
+        <div id="plist"></div>
+        <p id="scanhint"></p>
+        <div id="hostset">
+          <div class="seg" id="modes" role="radiogroup" aria-label="Game mode"></div><p id="modehint"></p>
+          <div class="seg" id="mins" role="radiogroup" aria-label="Match length"></div>
+        </div>
+        <p id="guestset"></p>
+        <button id="start" class="big">Start the fight</button>
+        <button id="leave1" class="text">Leave party</button>
+      </div>
+    </div>
+    <p class="safe">Keep the lights on, clear the floor and stay off the stairs. Walk fast, don't sprint: you're looking through a phone.</p>
+  </div>
+</section>
+
+<section id="scan" class="screen">
+  <div class="scanbox"><b id="scanname"></b><span id="scantip">Stand 2 to 3 metres away and get their shirt in the frame</span><div class="bar"><i id="scanbar"></i></div></div>
+  <button id="scancancel" class="alt">Cancel</button>
+</section>
+
+<section id="hud" class="screen">
+  <div id="score"></div>
+  <div id="clock"><b id="time"></b><span id="modename"></span></div>
+  <div id="feed" aria-live="polite"></div>
+  <button id="quit" aria-label="Leave match">✕</button>
+  <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
+  <div id="mark"></div>
+  <div id="aimname"></div>
+  <div id="note"></div>
+  <div id="cratearrow"><img alt=""></div>
+  <div id="vitals"><div id="slots"></div><div class="hp"><i id="hpghost"></i><i id="hpbar"></i><b id="hpnum"></b></div></div>
+  <button id="fire" class="ctl"><img alt=""><span>Throw</span></button>
+  <button id="fire2" class="ctl" aria-label="Throw, left hand"><img alt=""></button>
+  <button id="scope" class="ctl"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg><span>Scope</span></button>
+  <button id="reload" class="ctl"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg><span>Reload</span></button>
+  <button id="pan" class="ctl"><img alt=""><span>Block</span><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg></button>
+  <div id="panup"><img alt=""></div>
+  <div id="down"><b id="downt"></b><span id="downs"></span></div>
+  <div id="count"></div>
+  <div id="banner"></div>
+</section>
+
+<section id="end" class="screen">
+  <div class="panel wide"><h2 id="wintitle"></h2><div id="podium"></div><div id="table"></div><div id="awards"></div><div id="photos"></div>
+  <div class="row"><button id="again" class="big">Rematch</button><button id="leave2" class="alt">Leave</button></div><p id="endhint"></p></div>
+</section>
+
+<div id="modal" hidden><div><p id="mtext"></p><div class="row"><button id="myes" class="big"></button><button id="mno" class="alt"></button></div></div></div>
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
