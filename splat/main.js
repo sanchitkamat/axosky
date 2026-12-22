@@ -397,7 +397,7 @@ function loot(t, dt) {
   if (gift) { const k = (T - gift.t0) / 1300; if (k >= 1) gift = null; else { const s = 90 * Math.min(1, k * 6); g.globalAlpha = clamp(3 - k * 3, 0, 1); g.drawImage(IMG[gift.k], W / 2 - s / 2, H * .5 - s / 2 - k * 70, s, s); g.globalAlpha = 1; } }
   if (T < soda) { g.drawImage(IMG.soda, W / 2 + 46, H / 2 + 20, 26, 26); }
   if (!act || !things.length) return; // direction bar: middle is straight ahead, the ends mean turn that way
-  const w = Math.min(300, W * .5), y = barY; g.fillStyle = '#1c0a2499'; g.beginPath(); g.roundRect(W / 2 - w / 2 - 14, y - 13, w + 28, 26, 13); g.fill(); g.fillStyle = '#ffffff90'; g.fillRect(W / 2 - 1, y - 9, 2, 18);
+  const w = W > H ? Math.min(300, W * .5) : W * .35, y = barY; g.fillStyle = '#1c0a2499'; g.beginPath(); g.roundRect(W / 2 - w / 2 - 14, y - 13, w + 28, 26, 13); g.fill(); g.fillStyle = '#ffffff90'; g.fillRect(W / 2 - 1, y - 9, 2, 18);
   for (const x of things) { const d = wrapA(x.yaw - V.yaw), k = clamp(d / 1.5, -1, 1), px = W / 2 + k * w / 2, s = x.kind === 'crate' ? 28 : 22; g.globalAlpha = T < x.ready ? .35 : 1; g.drawImage(IMG[x.kind], px - s / 2, y - s / 2, s, s); if (Math.abs(k) === 1) { g.fillStyle = '#ffd61f'; g.beginPath(); g.moveTo(px + k * 21, y); g.lineTo(px + k * 14, y - 6); g.lineTo(px + k * 14, y + 6); g.fill(); } } g.globalAlpha = 1;
 }
 function splats(t, c) { // pulp stuck to people, following them
