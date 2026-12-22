@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-screen="home">
 <video id="cam" playsinline muted autoplay></video>
@@ -28,7 +28,7 @@
     <div id="cols" role="radiogroup" aria-label="Your colour"></div>
     <button id="create" class="big">Create a party</button>
     <div class="join"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Party code"><button id="join" class="big alt">Join</button></div>
-    <button id="solo" class="text">Practise alone against crows</button>
+    <div class="links"><button id="solo" class="text">Practise alone against crows</button><button class="text optbtn">Options</button></div>
   </div>
 </section>
 
@@ -39,14 +39,15 @@
       <div class="party">
         <div id="plist"></div>
         <p id="scanhint"></p>
+        <h3>Your chef</h3><div class="seg wrap" id="chefs" role="radiogroup" aria-label="Your chef"></div><p id="chefhint"></p>
         <div id="hostset">
-          <div class="seg" id="modes" role="radiogroup" aria-label="Game mode"></div><p id="modehint"></p>
+          <h3>Game</h3><div class="seg" id="modes" role="radiogroup" aria-label="Game mode"></div><p id="modehint"></p>
           <div class="seg" id="mins" role="radiogroup" aria-label="Match length"></div>
+          <div class="orow"><b>Health</b><div class="seg" id="hps"></div></div><div class="orow"><b>Crates and spots</b><div class="seg" id="loots"></div></div>
         </div>
         <p id="guestset"></p>
         <button id="start" class="big">Start the fight</button>
-        <button id="voice" class="text"></button>
-        <button id="leave1" class="text">Leave party</button>
+        <div class="links"><button class="text optbtn">Options</button><button id="leave1" class="text">Leave party</button></div>
       </div>
     </div>
     <p class="safe">Keep the lights on, clear the floor and stay off the stairs. Walk fast, don't sprint: you're looking through a phone.</p>
@@ -67,8 +68,7 @@
   <div id="mark"></div>
   <div id="aimname"></div>
   <div id="note"></div>
-  <div id="cratearrow"><img alt=""></div>
-  <div id="vitals"><div id="slots"></div><div class="hp"><i id="hpghost"></i><i id="hpbar"></i><b id="hpnum"></b></div></div>
+  <div id="vitals"><div id="slots"></div><div class="hp"><i id="hpghost"></i><i id="hpbar"></i><i id="foilbar"></i><b id="hpnum"></b></div></div>
   <button id="fire" class="ctl"><img alt=""><span>Throw</span></button>
   <button id="fire2" class="ctl" aria-label="Throw, left hand"><img alt=""></button>
   <button id="scope" class="ctl"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg><span>Scope</span></button>
@@ -78,6 +78,9 @@
   <div id="taunts" hidden></div>
   <div id="fireglow"></div>
   <button id="pan" class="ctl"><img alt=""><span>Block</span><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg></button>
+  <button id="foil" class="ctl item" aria-label="Foil shield"><img alt=""><b></b></button>
+  <button id="flour" class="ctl item" aria-label="Flour cloud"><img alt=""><b></b></button>
+  <button id="dodge" class="ctl item" aria-label="Dodge"><img alt=""></button>
   <div id="panup"><img alt=""></div>
   <div id="down"><b id="downt"></b><span id="downs"></span></div>
   <div id="count"></div>
@@ -90,9 +93,10 @@
 </section>
 
 <p id="msg" role="alert"></p>
+<div id="opts" hidden><div><h2>Options</h2><div id="optrows"></div><button id="optdone" class="big">Done</button></div></div>
 <div id="modal" hidden><div><p id="mtext"></p><div class="row"><button id="myes" class="big"></button><button id="mno" class="alt"></button></div></div></div>
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="main.js?v=3"></script>
+<script type="module" src="main.js?v=4"></script>
 </body>
 </html>

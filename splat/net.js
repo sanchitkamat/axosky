@@ -10,14 +10,23 @@ export const WEAPONS = {
   chilli: { name: 'Chilli', dmg: 8, mag: 2, reload: 3200, rate: 700, flight: 400, size: .95 },
   storm: { hidden: true, dmg: 30, rate: 0, flight: 1100 },
 };
-const ZONE = { head: 2, body: 1, limb: .7 };
+const ZONE = { head: 2, body: 1, arm: .7, leg: .7 };
+export const CHEFS = [
+  { name: 'Line cook', text: 'All-rounder. No weak spots.' },
+  { name: 'Grill boss', text: '40 more health, but reloads slower.', hp: 40, reload: 1.35 },
+  { name: 'Fast food', text: 'Reloads and dodges much faster, 15 less health.', hp: -15, reload: .55, dodge: .6 },
+  { name: 'Baker', text: 'Heals slowly when nobody hits them for 5 seconds.', regen: 3 },
+  { name: 'Sushi master', text: 'Head shots hurt more. Stronger scope.', head: 1.35, scope: 3 },
+];
+const HOLD = m => m === 'rot' || m === 'king'; // modes about holding a thing, with no health
 
 export function createReferee(send) { // send(event) reaches every player, this phone included
-  const S = { phase: 'lobby', mode: 'ffa', mins: 5, left: 0, code: '', practice: false, rotten: null, players: [] };
+  const S = { phase: 'lobby', mode: 'ffa', mins: 5, left: 0, code: '', practice: false, rotten: null, players: [], hp: 100, loot: 1 };
   const sigs = {}, priv = {}; let endAt = 0, timer, dirty = true, lastSend = 0, lastTick = Date.now(), lastBurn = 0;
   const P = id => S.players.find(p => p.id === id), live = () => S.players.filter(p => p.on && !p.out);
   const push = () => { S.left = Math.max(0, endAt - Date.now()); send({ t: 'state', S }); dirty = false; lastSend = Date.now(); };
-  const reset = p => Object.assign(p, { hp: 100, alive: true, out: false, lives: 3, k: 0, d: 0, shots: 0, hits: 0, heads: 0, blocks: 0, dealt: 0, rot: 0, streak: 0, pan: false, ult: 0, burn: 0 });
+  const full = p => S.mode === 'insta' ? 1 : Math.max(20, S.hp + (CHEFS[p.chef || 0].hp || 0));
+  const reset = p => Object.assign(p, { max: full(p), hp: full(p), foil: 0, flour: false, parries: 0, dodges: 0, alive: true, out: false, lives: 3, k: 0, d: 0, shots: 0, hits: 0, heads: 0, blocks: 0, dealt: 0, rot: 0, streak: 0, pan: false, ult: 0, burn: 0 });
   function join(id, name, col, bot) {
     let p = P(id);
     if (p) { p.on = true; p.name = name; }
@@ -27,7 +36,7 @@ export function createReferee(send) { // send(event) reaches every player, this 
       const used = S.players.map(p => p.col); if (used.includes(col)) col = [0, 1, 2, 3, 4].find(c => !used.includes(c));
       const t = [0, 1].map(k => S.players.filter(q => q.team === k).length); p = reset({ id, name, col, on: true, bot: !!bot, team: t[1] < t[0] ? 1 : 0 }); S.players.push(p);
     }
-    priv[id] = { safe: 0, stun: 0, last: 0 }; dirty = true; push(); send({ t: 'sigs', sigs }); return null;
+    priv[id] = { safe: 0, stun: 0, last: 0, dodge: 0, dodgeAt: 0, panAt: 0, hurt: 0, flour: 0 }; dirty = true; push(); send({ t: 'sigs', sigs }); return null;
   }
   function leave(id) {
     const p = P(id); if (!p) return;
@@ -36,10 +45,10 @@ export function createReferee(send) { // send(event) reaches every player, this 
   }
   const foes = (a, b) => S.mode !== 'team' || a.team !== b.team;
   function ko(a, b) { // a knocks out b
-    const bounty = S.crown === b.id && a !== b; a.k += bounty ? 2 : 1; a.streak++; b.d++; b.streak = 0; b.alive = false; b.pan = false; b.burn = 0; b.lives--;
+    const bounty = S.crown === b.id && a !== b; a.k += bounty ? 2 : 1; a.streak++; b.d++; b.streak = 0; b.alive = false; b.pan = false; b.burn = 0; b.foil = 0; b.flour = false; b.lives--;
     if (S.mode === 'last' && b.lives <= 0) { b.out = true; if (live().length < 2) setTimeout(finish, 1200); }
-    else setTimeout(() => { if (S.phase !== 'play') return; b.hp = 100; b.alive = true; priv[b.id].safe = Date.now() + 2500; send({ t: 'ev', e: 'spawn', to: b.id }); push(); }, 5000);
-    if (S.mode === 'ffa') { const l = [...S.players].sort((x, y) => y.k - x.k); S.crown = l[0].k > 1 && l[0].k > (l[1]?.k || 0) ? l[0].id : null; }
+    else setTimeout(() => { if (S.phase !== 'play') return; b.hp = b.max = full(b); b.alive = true; priv[b.id].safe = Date.now() + 2500; send({ t: 'ev', e: 'spawn', to: b.id }); push(); }, 5000);
+    if (S.mode === 'ffa' || S.mode === 'insta') { const l = [...S.players].sort((x, y) => y.k - x.k); S.crown = l[0].k > 1 && l[0].k > (l[1]?.k || 0) ? l[0].id : null; }
     return bounty;
   }
   function burnTick() {
@@ -54,10 +63,16 @@ export function createReferee(send) { // send(event) reaches every player, this 
     S.phase = 'count'; endAt = Date.now() + 4000; S.rotten = S.crown = null; S.frenzy = false; push();
   }
   function finish() { S.phase = 'end'; push(); }
-  function resolve(from, to, w, zone, gold) {
+  function resolve(from, to, w, zone, gold, back) {
     const a = P(from), b = P(to); if (S.phase !== 'play' || !a || !b || !b.alive || !b.on) return;
     if (!foes(a, b)) return send({ t: 'ev', e: 'friend', from, to });
     const now = Date.now(); if (now < priv[to].safe) return send({ t: 'ev', e: 'safe', from, to });
+    if (now < priv[to].dodge) { b.dodges++; b.ult = Math.min(100, b.ult + 10); dirty = true; return send({ t: 'ev', e: 'dodged', from, to }); }
+    if (b.flour && w !== 'storm') return send({ t: 'ev', e: 'cloud', from, to });
+    if (b.pan && !back && w !== 'storm' && now - priv[to].panAt < 450) { // perfect block: straight back at them
+      b.parries++; b.blocks++; b.ult = Math.min(100, b.ult + 25); dirty = true; send({ t: 'ev', e: 'parry', from, to, w }); if (a.bot) return resolve(to, from, w, 'body', gold, true);
+      send({ t: 'ev', e: 'throw', from: to, to: from, w, f: 500 }); return void setTimeout(() => resolve(to, from, w, 'body', gold, true), 500);
+    }
     if (b.pan) { b.blocks++; b.ult = Math.min(100, b.ult + 15); dirty = true; return send({ t: 'ev', e: 'block', from, to, w }); }
     a.hits++; if (zone === 'head') a.heads++;
     if (S.mode === 'rot') {
@@ -65,9 +80,15 @@ export function createReferee(send) { // send(event) reaches every player, this 
       else { if (S.rotten === to) priv[to].stun = now + 1500; send({ t: 'ev', e: 'hit', from, to, w, zone, dmg: 0, stun: S.rotten === to ? 1500 : 0 }); }
       dirty = true; return;
     }
-    let dmg = Math.round(WEAPONS[w].dmg * ZONE[zone] * (gold ? 2 : 1) * (a.bot ? .5 : 1) * (S.frenzy ? 1.5 : 1)); dmg = Math.min(dmg, b.hp); b.hp -= dmg; a.dealt += dmg; if (w !== 'storm') a.ult = Math.min(100, a.ult + dmg * .7);
-    if (w === 'chilli') { b.burn = 5; b.fire = from; }
-    const kill = b.hp <= 0, bounty = kill && ko(a, b); send({ t: 'ev', e: 'hit', from, to, w: w === 'storm' ? 'tomato' : gold && w === 'tomato' ? 'gold' : w, zone, dmg, kill, bounty, streak: kill ? a.streak : 0 });
+    if (S.mode === 'king') {
+      const steal = S.rotten === to; if (steal) { passRot(from); a.k++; priv[from].safe = now + 2500; } else if (S.rotten === from) priv[to].stun = now + 1200;
+      send({ t: 'ev', e: 'hit', from, to, w, zone, dmg: 0, pass: steal, stun: !steal && S.rotten === from ? 1200 : 0 }); dirty = true; return;
+    }
+    let dmg = S.mode === 'insta' ? 1 : Math.round((zone === 'head' && CHEFS[a.chef || 0].head || 1) * WEAPONS[w].dmg * ZONE[zone] * (gold ? 2 : 1) * (a.bot ? .5 : 1) * (S.frenzy ? 1.5 : 1)); let foil = 0; if (b.foil > 0 && S.mode !== 'insta') { foil = Math.min(b.foil, dmg); b.foil -= foil; dmg -= foil; }
+    priv[to].hurt = now; dmg = Math.min(dmg, b.hp); b.hp -= dmg; a.dealt += dmg; if (w !== 'storm') a.ult = Math.min(100, a.ult + dmg * .7);
+    if (zone === 'arm') priv[to].stun = Math.max(priv[to].stun, now + 700);
+    if (w === 'chilli' && S.mode !== 'insta') { b.burn = 5; b.fire = from; }
+    const kill = b.hp <= 0, bounty = kill && ko(a, b); send({ t: 'ev', e: 'hit', from, to, w: w === 'storm' ? 'tomato' : gold && w === 'tomato' ? 'gold' : w, zone, dmg, foil, kill, bounty, streak: kill ? a.streak : 0 });
     dirty = true;
   }
   function handle(id, m) {
@@ -76,22 +97,27 @@ export function createReferee(send) { // send(event) reaches every player, this 
       const now = Date.now(), v = priv[id]; if (now < v.stun || now - v.last < WEAPONS[m.w].rate * .6) return; v.last = now; p.shots++;
       const zone = ZONE[m.zone] ? m.zone : 'body', to = P(m.to) && m.to !== id ? m.to : null;
       if (!to) return; const f = WEAPONS[m.w].flight;
-      send({ t: 'ev', e: 'throw', from: id, to, w: S.rotten === id ? 'rotten' : m.gold ? 'gold' : m.w, f }); setTimeout(() => resolve(id, to, m.w, zone, m.gold), f);
-    } else if (m.t === 'pan') { p.pan = !!m.up && p.alive; dirty = true; }
+      send({ t: 'ev', e: 'throw', from: id, to, w: S.mode === 'rot' && S.rotten === id ? 'rotten' : m.gold ? 'gold' : m.w, f }); setTimeout(() => resolve(id, to, m.w, zone, m.gold), f);
+    } else if (m.t === 'pan') { const up = !!m.up && p.alive; if (up && !p.pan) priv[id].panAt = Date.now(); p.pan = up; dirty = true; }
+    else if (m.t === 'dodge' && p.alive) { const v = priv[id], n = Date.now(); if (n - v.dodgeAt < 5000 * (CHEFS[p.chef || 0].dodge || 1) - 300) return; v.dodgeAt = n; v.dodge = n + 750; }
+    else if (m.t === 'foil' && p.alive) { p.foil = 50; dirty = true; send({ t: 'ev', e: 'foil', from: id }); }
+    else if (m.t === 'flour' && p.alive) { p.flour = true; priv[id].flour = Date.now() + 5000; dirty = true; send({ t: 'ev', e: 'flour', from: id }); }
+    else if (m.t === 'charge' && p.alive) { p.ult = Math.min(100, p.ult + 35); dirty = true; }
+    else if (m.t === 'chef' && S.phase === 'lobby' && CHEFS[m.i]) { p.chef = m.i; dirty = true; }
     else if (m.t === 'douse') { p.burn = 0; dirty = true; }
     else if (m.t === 'taunt') { const v = priv[id]; if (Date.now() - (v.say || 0) < 2000) return; v.say = Date.now(); send({ t: 'ev', e: 'taunt', from: id, i: m.i | 0 }); }
-    else if (m.t === 'storm' && S.phase === 'play' && p.alive && p.ult >= 100 && S.mode !== 'rot') {
+    else if (m.t === 'storm' && S.phase === 'play' && p.alive && p.ult >= 100 && !HOLD(S.mode)) {
       p.ult = 0; dirty = true; send({ t: 'ev', e: 'storm', from: id }); const f = WEAPONS.storm.flight;
       for (const q of S.players) if (q !== p && q.alive && q.on && foes(p, q)) { send({ t: 'ev', e: 'throw', from: id, to: q.id, w: 'tomato', f, n: 5 }); setTimeout(() => resolve(id, q.id, 'storm', 'body'), f); }
     }
-    else if (m.t === 'heal' && p.alive) { p.hp = Math.min(100, p.hp + 40); dirty = true; }
+    else if (m.t === 'heal' && p.alive) { p.hp = Math.min(p.max, p.hp + Math.min(60, Math.max(0, +m.n || 40))); dirty = true; }
     else if (m.t === 'sig' && Array.isArray(m.sig) && m.sig.length === 28 && P(m.of)) { const l = sigs[m.of] ||= []; l.push(m.sig.map(Number)); if (l.length > 6) l.splice(1, 1); P(m.of).seen = true; send({ t: 'sigs', sigs }); push(); }
     else if (m.t === 'resig' && P(m.of)) { sigs[m.of] = []; P(m.of).seen = false; send({ t: 'sigs', sigs }); }
   }
   function tick() {
     const now = Date.now(), dt = now - lastTick; lastTick = now;
-    if (S.phase === 'count' && now >= endAt) { S.phase = 'play'; endAt = now + S.mins * 60000; if (S.mode === 'rot') { const l = live(); passRot(l[Math.random() * l.length | 0].id); } push(); }
-    else if (S.phase === 'play') { if (S.rotten && P(S.rotten)) P(S.rotten).rot += dt / 1000; if (now - lastBurn > 900) { lastBurn = now; burnTick(); } if (!S.frenzy && S.mode !== 'rot' && endAt - now < 30000) { S.frenzy = true; send({ t: 'ev', e: 'frenzy' }); } if (now >= endAt) finish(); }
+    if (S.phase === 'count' && now >= endAt) { S.phase = 'play'; endAt = now + S.mins * 60000; if (HOLD(S.mode)) { const l = live(); passRot(l[Math.random() * l.length | 0].id); } push(); }
+    else if (S.phase === 'play') { if (S.rotten && P(S.rotten)) P(S.rotten).rot += dt / 1000; if (now - lastBurn > 900) { lastBurn = now; burnTick(); for (const p of S.players) { const r = CHEFS[p.chef || 0].regen; if (r && p.alive && p.hp < p.max && !p.burn && now - priv[p.id].hurt > 5000) { p.hp = Math.min(p.max, p.hp + r); dirty = true; } } } for (const p of S.players) if (p.flour && now > priv[p.id].flour) { p.flour = false; dirty = true; } if (!S.frenzy && !HOLD(S.mode) && S.mode !== 'insta' && endAt - now < 30000) { S.frenzy = true; send({ t: 'ev', e: 'frenzy' }); } if (now >= endAt) finish(); }
     if (dirty || now - lastSend > 1500) push();
   }
   timer = setInterval(tick, 100);

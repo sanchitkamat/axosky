@@ -1,5 +1,5 @@
 // All sounds are synthesised, so there is nothing to download.
-let ac, out, noise;
+let ac, out, noise, mute = false; export const setMute = m => { mute = m; };
 export function unlock() {
   if (!ac) {
     ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createDynamicsCompressor(); out.connect(ac.destination);
@@ -8,11 +8,11 @@ export function unlock() {
   ac.resume?.();
 }
 function tone(type, f0, f1, dur, vol, at = 0) {
-  if (!ac) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  if (!ac || mute) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur);
 }
 function hiss(kind, f0, f1, dur, vol, at = 0) {
-  if (!ac) return; const t = ac.currentTime + at, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; f.type = kind; f.Q.value = 1.2;
+  if (!ac || mute) return; const t = ac.currentTime + at, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; f.type = kind; f.Q.value = 1.2;
   f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.001, t + dur);
   s.connect(f).connect(g).connect(out); s.start(t, Math.random() * .3); s.stop(t + dur);
 }
@@ -26,6 +26,9 @@ export const sfx = {
   storm() { hiss('lowpass', 200, 3000, 1.1, .9); [220, 277, 330, 440, 554].forEach((f, i) => tone('sawtooth', f, f * 1.5, .3, .14, i * .1)); },
   sizzle() { hiss('highpass', 5000, 3500, .45, .35); },
   honk() { tone('square', 330, 300, .13, .22); tone('square', 415, 370, .2, .22, .16); },
+  dodge() { hiss('bandpass', 700, 3400, .16, .7); },
+  foil() { [2400, 3100, 1900, 2800].forEach((f, i) => tone('triangle', f, f * .8, .07, .16, i * .04)); },
+  puff() { hiss('lowpass', 900, 150, .5, 1); },
   hurt() { tone('sawtooth', 240, 80, .28, .3); },
   dead() { [440, 370, 311, 233].forEach((f, i) => tone('sawtooth', f, f * .94, .24, .18, i * .17)); },
   empty() { tone('square', 170, 120, .06, .2); },
