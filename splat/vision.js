@@ -6,13 +6,16 @@ const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willRead
 export const vision = { ready: false, failed: false, progress: 0, ms: 0 };
 
 async function create() {
+  // An ordinary canvas: the library's own choice on Safari is an OffscreenCanvas, which can lack WebGL there.
   lm = await PoseLandmarker.createFromOptions(fileset, {
+    canvas: document.createElement('canvas'),
     baseOptions: { modelAssetBuffer: model.slice(), delegate }, runningMode: 'IMAGE', numPoses: 2,
     minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5,
   });
   cv.width = cv.height = 256; cx.fillRect(0, 0, 256, 256); lm.detect(cv); // warm up
 }
 export async function initVision(forceCpu) {
+  vision.failed = false; vision.progress = 0;
   try {
     if (forceCpu) delegate = 'CPU';
     const r = await fetch('vendor/pose_landmarker_lite.task'); if (!r.ok) throw Error('model ' + r.status);
@@ -26,7 +29,7 @@ export async function initVision(forceCpu) {
 }
 
 // Three crops: near (whole frame), mid (centre square), far (tight centre square).
-const CROPS = ['mid', 'far', 'near']; let ci = 0, stick = 0, fails = 0;
+const CROPS = ['mid', 'far', 'near']; let ci = 0, stick = 0, fails = 0, blank = 0, everSaw = false;
 export function detect(video, scoped) {
   const vw = video.videoWidth, vh = video.videoHeight; if (!lm || !vw) return [];
   const t0 = performance.now(), s = Math.min(vw, vh), kind = scoped && !stick ? 'far' : CROPS[ci];
@@ -47,6 +50,8 @@ export function detect(video, scoped) {
     if (size < 8 || (p[11].v + p[12].v) / 2 < .4) continue;
     people.push({ p, sh, hip, len, size, sig: shirt(L, W, H) });
   }
+  // Some phones run the graphics-chip version without errors but never see anyone. Swap once to the plain version.
+  if (people.length) everSaw = true; else if (!everSaw && delegate === 'GPU' && ++blank > 90) { delegate = 'CPU'; vision.ready = false; lm = null; create().then(() => vision.ready = true, () => vision.failed = true); }
   if (people.length) stick = 6; else if (stick > 0) stick--; else ci = (ci + 1) % 3;
   vision.ms = vision.ms * .8 + (performance.now() - t0) * .2;
   return people;

@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body data-screen="home">
 <video id="cam" playsinline muted autoplay></video>
@@ -29,7 +29,6 @@
     <button id="create" class="big">Create a party</button>
     <div class="join"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Party code"><button id="join" class="big alt">Join</button></div>
     <button id="solo" class="text">Practise alone against crows</button>
-    <p id="msg" role="alert"></p>
   </div>
 </section>
 
@@ -90,9 +89,10 @@
   <div class="row"><button id="again" class="big">Rematch</button><button id="leave2" class="alt">Leave</button></div><p id="endhint"></p></div>
 </section>
 
+<p id="msg" role="alert"></p>
 <div id="modal" hidden><div><p id="mtext"></p><div class="row"><button id="myes" class="big"></button><button id="mno" class="alt"></button></div></div></div>
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js?v=3"></script>
 </body>
 </html>

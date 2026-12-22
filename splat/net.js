@@ -98,55 +98,86 @@ export function createReferee(send) { // send(event) reaches every player, this 
   return { S, join, leave, handle, start, set(k, v) { S[k] = v; push(); }, swap(id) { const p = P(id); if (p) { p.team = 1 - p.team; push(); } }, lobby() { S.phase = 'lobby'; S.rotten = null; S.players = S.players.filter(p => p.on); push(); }, stop() { clearInterval(timer); } };
 }
 
+// Backup road: a tiny MQTT client over WebSocket, used when phones cannot link directly.
+const BROKERS = q.get('mq') ? [q.get('mq')] : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+function relay(url, topic, onOpen, onMsg) {
+  const E = new TextEncoder(), D = new TextDecoder(); let ws, buf = new Uint8Array(0), dead = false, ok = false, ka;
+  const str = s => { const b = E.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+  const pkt = (type, body) => { let n = body.length; const l = []; do { let b = n % 128; n = n / 128 | 0; if (n) b |= 128; l.push(b); } while (n); const o = new Uint8Array(1 + l.length + body.length); o[0] = type; o.set(l, 1); o.set(body, 1 + l.length); return o; };
+  const put = b => { if (ws?.readyState === 1) ws.send(b); };
+  const me = { get open() { return ok && ws.readyState === 1; }, pub(to, m) { const t = str(to), p = E.encode(JSON.stringify(m)), b = new Uint8Array(t.length + p.length); b.set(t); b.set(p, t.length); put(pkt(0x30, b)); }, close() { dead = true; clearInterval(ka); try { ws.close(); } catch { } } };
+  function go() {
+    if (dead) return; ok = false; buf = new Uint8Array(0); try { ws = new WebSocket(url, 'mqtt'); } catch { return; } ws.binaryType = 'arraybuffer';
+    ws.onopen = () => put(pkt(0x10, [...str('MQTT'), 4, 2, 0, 60, ...str('spl' + Math.random().toString(36).slice(2, 14))]));
+    ws.onclose = () => { ok = false; clearInterval(ka); if (!dead) setTimeout(go, 2500); }; ws.onerror = () => { };
+    ws.onmessage = e => {
+      const n = new Uint8Array(e.data), j = new Uint8Array(buf.length + n.length); j.set(buf); j.set(n, buf.length); buf = j;
+      for (; ;) {
+        let i = 1, len = 0, k = 1, b; if (buf.length < 2) return; do { if (i >= buf.length) return; b = buf[i++]; len += (b & 127) * k; k *= 128; } while (b & 128); if (buf.length < i + len) return;
+        const type = buf[0] >> 4, body = buf.slice(i, i + len); buf = buf.slice(i + len);
+        if (type === 2) { put(pkt(0x82, [0, 1, ...str(topic), 0])); clearInterval(ka); ka = setInterval(() => put(new Uint8Array([0xc0, 0])), 25000); }
+        else if (type === 9) { ok = true; onOpen(me); }
+        else if (type === 3) { const t = body[0] << 8 | body[1]; let m; try { m = JSON.parse(D.decode(body.subarray(2 + t))); } catch { continue; } if (m && typeof m === 'object') onMsg(m, me); }
+      }
+    };
+  }
+  go(); return me;
+}
+
 // hooks: {message(m), status(text|null), fatal(text)}
-export function hostParty(me, hooks, tries = 0) {
+export function hostParty(me, hooks) {
   return new Promise((ok, no) => {
-    const code = newCode(), peer = new Peer(PRE + code, opts()), conns = new Map(); let ref, done = false;
-    const t = setTimeout(() => { if (!done) { peer.destroy(); no(Error('Could not reach the party server. Check your internet and try again.')); } }, 15000);
+    const code = newCode(), base = PRE + code, conns = new Map(); let ref, done = false, peer;
     const all = m => { hooks.message(m); for (const c of conns.values()) if (c.open) c.send(m); };
-    peer.on('open', () => {
-      if (done) return; done = true; clearTimeout(t); ref = createReferee(all); ref.S.code = code; ref.join(me.id, me.name, me.col);
+    const giveUp = setTimeout(() => { if (done) return; done = true; peer?.destroy(); lines.forEach(l => l.close()); no(Error('Could not reach the party server. Check your internet and try again.')); }, 20000);
+    function ready() {
+      if (done) return; done = true; clearTimeout(giveUp); ref = createReferee(all); ref.S.code = code; ref.join(me.id, me.name, me.col);
       const beat = setInterval(() => { for (const [id, c] of conns) if (Date.now() - c.seen > 9000) { conns.delete(id); c.close(); ref.leave(id); } }, 2000);
-      ok({ code, ref, send: m => ref.handle(me.id, m), close() { clearInterval(beat); ref.stop(); all({ t: 'bye' }); setTimeout(() => peer.destroy(), 300); } });
-    });
-    peer.on('connection', c => {
-      let id; c.seen = Date.now();
-      c.on('data', m => {
-        c.seen = Date.now(); if (!m || typeof m !== 'object') return;
-        if (m.t === 'join') {
-          id = String(m.id).slice(0, 20); const old = conns.get(id); conns.set(id, c); if (old && old !== c) old.close();
-          const err = ref.join(id, String(m.name || 'Player').slice(0, 12), Math.min(4, Math.max(0, m.col | 0))); if (err) { conns.delete(id); c.send({ t: 'no', why: err }); }
-        } else if (m.t === 'quit') { conns.delete(id); ref.leave(id); } else if (id && m.t !== 'hi') ref.handle(id, m);
-      });
-      c.on('close', () => { if (id && conns.get(id) === c) { conns.delete(id); ref.leave(id); } });
-    });
+      ok({ code, ref, send: m => ref.handle(me.id, m), close() { clearInterval(beat); ref.stop(); all({ t: 'bye' }); setTimeout(() => { peer?.destroy(); lines.forEach(l => l.close()); }, 300); } });
+    }
+    function data(c, m) {
+      c.seen = Date.now(); if (!m || typeof m !== 'object' || !ref) return;
+      if (m.t === 'join') {
+        const id = c.pid = String(m.id).slice(0, 20), old = conns.get(id); conns.set(id, c); if (old && old !== c) old.close();
+        const err = ref.join(id, String(m.name || 'Player').slice(0, 12), Math.min(4, Math.max(0, m.col | 0))); if (err) { conns.delete(id); c.send({ t: 'no', why: err }); }
+      } else if (conns.get(c.pid) !== c) return;
+      else if (m.t === 'quit') { conns.delete(c.pid); ref.leave(c.pid); } else if (m.t !== 'hi') ref.handle(c.pid, m);
+    }
+    const guests = new Map(), lines = BROKERS.map((u, n) => relay(u, base + '/h', () => setTimeout(ready, 2500), (m, line) => {
+      const cid = String(m.cid || '').slice(0, 24); if (!cid || !m.d) return; const key = n + cid; let c = guests.get(key);
+      if (!c) { if (guests.size > 40) return; c = { get open() { return line.open; }, seen: 0, send: d => line.pub(base + '/c/' + cid, d), close() { } }; guests.set(key, c); }
+      if (m.d.t === 'knock') { if (ref) c.send({ t: 'here' }); return; } data(c, m.d);
+    }));
+    if (q.has('nopeer') || !window.Peer) return;
+    peer = new Peer(base, opts()); peer.on('open', ready);
+    peer.on('connection', c => { c.seen = Date.now(); c.on('data', m => data(c, m)); c.on('close', () => { if (c.pid && conns.get(c.pid) === c) { conns.delete(c.pid); ref.leave(c.pid); } }); });
     peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch { } }, 1500); });
-    peer.on('error', e => {
-      if (e.type === 'unavailable-id' && tries < 4) { clearTimeout(t); peer.destroy(); hostParty(me, hooks, tries + 1).then(ok, no); }
-      else if (!done && e.type !== 'peer-unavailable') { done = true; clearTimeout(t); peer.destroy(); no(Error('Could not reach the party server. Check your internet and try again.')); }
-    });
+    peer.on('error', () => { });
   });
 }
 export function joinParty(code, me, hooks) {
   return new Promise((ok, no) => {
-    let peer, conn, joined = false, over = false, seen = 0, trying = 0, redial;
-    const fail = why => { if (over) return; over = true; clearInterval(beat); clearTimeout(redial); peer?.destroy(); joined ? hooks.fatal(why) : no(Error(why)); };
-    const again = () => { if (over) return; if (!joined && trying > 1) return fail('Could not connect to that party. Put all phones on the same Wi-Fi and try again.'); if (trying > 12) return fail('Lost the party. Ask the host to check their phone, then join again.'); if (joined) hooks.status('Reconnecting…'); clearTimeout(redial); redial = setTimeout(dial, joined ? 1200 : 300); };
-    function dial() {
-      trying++; try { peer?.destroy(); } catch { } const p = peer = new Peer(opts()); seen = Date.now();
-      p.on('open', () => {
-        const c = conn = p.connect(PRE + code, { reliable: true, serialization: 'json' });
-        c.on('open', () => c.send({ t: 'join', id: me.id, name: me.name, col: me.col }));
-        c.on('data', m => {
-          if (conn !== c) return; seen = Date.now(); if (m.t === 'no') return fail(m.why); if (m.t === 'bye') return fail('The host closed the party.');
-          if (m.t === 'state') { trying = 0; hooks.status(null); if (!joined) { joined = true; ok(api); } } hooks.message(m);
-        });
-        c.on('close', () => { if (conn === c) again(); });
-      });
-      p.on('error', e => { if (p !== peer) return; if (e.type === 'peer-unavailable' && !joined) fail('No party with the code ' + code + '. Check it with the host.'); else again(); });
+    const base = PRE + code, cid = Math.random().toString(36).slice(2, 14); let peer, link = null, lines = [], joined = false, over = false, seen = Date.now(), tries = 0, timers = [], missing = false;
+    const clean = () => { timers.forEach(clearTimeout); timers = []; try { peer?.destroy(); } catch { } peer = null; lines.forEach(l => l.close()); lines = []; link = null; };
+    const fail = why => { if (over) return; over = true; clearInterval(beat); clean(); joined ? hooks.fatal(why) : no(Error(why)); };
+    const again = () => { if (over) return; if (tries > (joined ? 8 : 1)) return fail(joined ? 'Lost the party. Ask the host to check their phone, then join again.' : missing ? 'No party with the code ' + code + '. Check it with the host.' : 'Could not connect to that party. Check the host still has it open, then try again.'); if (joined) hooks.status('Reconnecting…'); clean(); timers.push(setTimeout(dial, 600)); };
+    function use(l) { if (link || over) return l.drop?.(); link = l; seen = Date.now(); l.send({ t: 'join', id: me.id, name: me.name, col: me.col }); }
+    function got(l, m) {
+      if (link !== l || !m) return; seen = Date.now(); if (m.t === 'no') return fail(m.why); if (m.t === 'bye') return fail('The host closed the party.');
+      if (m.t === 'state') { tries = 0; hooks.status(null); if (!joined) { joined = true; ok(api); } } hooks.message(m);
     }
-    const beat = setInterval(() => { if (conn?.open) conn.send({ t: 'hi' }); if (Date.now() - seen > (joined ? 7000 : 12000)) { seen = Date.now(); again(); } }, 2000);
-    const api = { code, send: m => { if (conn?.open) conn.send(m); }, close() { over = true; clearInterval(beat); clearTimeout(redial); if (conn?.open) conn.send({ t: 'quit' }); setTimeout(() => peer.destroy(), 300); } };
+    function backup() {
+      if (lines.length || link || over) return;
+      lines = BROKERS.map(u => { let l; return relay(u, base + '/c/' + cid, line => { l ||= { send: d => line.pub(base + '/h', { cid, d }) }; if (link !== l) l.send({ t: 'knock' }); }, m => { if (m.t === 'here') { if (link !== l) use(l); } else got(l, m); }); });
+    }
+    function dial() {
+      tries++; seen = Date.now(); timers.push(setTimeout(backup, 2500)); if (q.has('nopeer') || !window.Peer) return;
+      const p = peer = new Peer(opts());
+      p.on('open', () => { if (p !== peer) return; const c = p.connect(base, { reliable: true, serialization: 'json' }), l = { send: m => { if (c.open) c.send(m); }, drop: () => c.close() }; c.on('open', () => use(l)); c.on('data', m => got(l, m)); c.on('close', () => { if (link === l) again(); }); });
+      p.on('error', e => { if (p !== peer) return; if (e.type === 'peer-unavailable') missing = true; if (!link) backup(); });
+    }
+    const beat = setInterval(() => { link?.send({ t: 'hi' }); if (Date.now() - seen > (link ? 7000 : 10000)) again(); }, 2000);
+    const api = { code, send: m => link?.send(m), close() { over = true; clearInterval(beat); link?.send({ t: 'quit' }); setTimeout(clean, 300); } };
     dial();
   });
 }

@@ -45,7 +45,7 @@ input::placeholder{color:#8f5b62}
 .text{display:block;margin:10px auto 0;min-height:44px;background:none;font-weight:700;text-decoration:underline;text-underline-offset:4px}
 #home .text{color:#fff}
 .join{display:flex;gap:10px;margin-top:14px}#home .join input{flex:1;font:400 26px/1 var(--disp);letter-spacing:.12em;text-transform:uppercase;height:56px}
-#msg{color:#fff;background:#6d0520;border-radius:14px;padding:10px 14px;margin:10px 0 0;font-weight:600}#msg:empty{display:none}
+#msg{position:fixed;z-index:20;left:50%;top:calc(var(--st) + 10px);transform:translateX(-50%);width:min(460px,92vw);color:#fff;background:#6d0520;border:2px solid #fff;border-radius:16px;padding:12px 16px;margin:0;font-weight:600;pointer-events:none}#msg:empty{display:none}
 .poster{position:relative;flex:0 1 380px;height:340px;display:none}
 .poster img{position:absolute}#heroTom{width:76%;left:8%;top:12%;transform:rotate(-10deg)}#heroPan{width:44%;right:-4%;top:26%;transform:rotate(28deg)}#heroEgg{width:27%;left:-2%;top:0;transform:rotate(-24deg)}
 @media(orientation:portrait) and (min-height:640px){#home{flex-direction:column;align-items:center;justify-content:center;gap:6px}#home .panel{margin:0}.poster{display:block;flex:none;width:min(270px,34vh);height:min(236px,30vh)}h1{font-size:56px}}

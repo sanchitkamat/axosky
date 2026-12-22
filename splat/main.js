@@ -1,7 +1,7 @@
-import { URLS, IMG, bake, makeSplat, juice } from './art.js';
-import { sfx, unlock } from './sfx.js';
-import { vision, initVision, detect, hitZone, likeness } from './vision.js';
-import { hostParty, joinParty, practice, WEAPONS } from './net.js';
+import { URLS, IMG, bake, makeSplat, juice } from './art.js?v=3';
+import { sfx, unlock } from './sfx.js?v=3';
+import { vision, initVision, detect, hitZone, likeness } from './vision.js?v=3';
+import { hostParty, joinParty, practice, WEAPONS } from './net.js?v=3';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const COLS = ['#f5301f', '#f59300', '#3aa63f', '#2f6bff', '#a42be0'];
@@ -31,7 +31,9 @@ $('voice').onclick = () => { voice = !voice; store.set('voice', voice ? 1 : 0); 
 
 /* ---------- screens ---------- */
 function show(s) { screen = s; document.body.dataset.screen = s; }
-function say(t) { $('msg').textContent = t || ''; }
+let sayT; function say(t) { $('msg').textContent = t || ''; clearTimeout(sayT); if (t) sayT = setTimeout(() => $('msg').textContent = '', 12000); }
+// If anything breaks, show it, so nobody is left with a dead screen.
+addEventListener('error', e => { if (e.message) say('Problem: ' + e.message); }); addEventListener('unhandledrejection', e => { const m = e.reason?.message; if (m && e.reason.name !== 'AbortError') say('Problem: ' + m); });
 function ask(text, yes, no = 'Cancel') {
   return new Promise(r => { $('mtext').textContent = text; $('myes').textContent = yes; $('mno').textContent = no; $('mno').hidden = !no; $('modal').hidden = false; $('myes').onclick = () => { $('modal').hidden = true; r(true); }; $('mno').onclick = () => { $('modal').hidden = true; r(false); }; });
 }
@@ -45,17 +47,20 @@ const fromLink = location.hash.slice(1).toUpperCase(); if (/^[A-Z]{4}$/.test(fro
 /* ---------- camera, motion, wake lock ---------- */
 let stream, wake, gyro = false;
 async function permissions() {
-  unlock();
+  try { unlock(); } catch { }
   // Both prompts must start inside the tap on iPhone.
   const motion = typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission ? DeviceOrientationEvent.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
   if (!navigator.mediaDevices?.getUserMedia) throw Error('This browser has no camera access. Open the link in Safari on iPhone or Chrome on Android.');
-  await motion;
+  await Promise.race([motion, new Promise(r => setTimeout(r, 20000))]);
   if (!stream?.active) {
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }); }
-    catch (e) { throw Error(e.name === 'NotAllowedError' ? 'The game needs your camera. In Safari tap the page menu next to the address, open Website Settings, set Camera to Allow, then try again.' : 'Could not start the camera. Close other apps that use it and try again.'); }
+    const want = [{ facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, { facingMode: 'environment' }, true]; let bad;
+    for (const v of want) { // fall back to plainer requests if the phone refuses the first
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: v }); bad = null; break; } catch (e) { bad = e; if (e.name === 'NotAllowedError') break; await new Promise(r => setTimeout(r, 400)); }
+    }
+    if (bad) throw Error(bad.name === 'NotAllowedError' ? 'The game needs your camera. In Safari tap the page menu next to the address, open Website Settings, set Camera to Allow, then try again.' : `Could not start the camera (${bad.name}). Close other apps that use it and try again.`);
     video.srcObject = stream;
   }
-  await video.play().catch(() => { }); lockWake();
+  await Promise.race([video.play().catch(() => { }), new Promise(r => setTimeout(r, 2500))]); lockWake();
 }
 async function lockWake() { try { wake = await navigator.wakeLock?.request('screen'); } catch { } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && net) { lockWake(); unlock(); video.play().catch(() => { }); } });
@@ -89,7 +94,8 @@ const hooksFor = me => ({
   fatal(why) { if (session !== me) return; goHome(); say(why); },
 });
 async function enter(make, btn) {
-  if (busy) return; if (!me.name) { say('Type your name first.'); $('name').focus(); return; }
+  if (busy) return; if (!me.name) { me.name = 'Player ' + (1 + Math.random() * 98 | 0); $('name').value = me.name; }
+  $('name').blur(); $('code').blur();
   busy = true; say(''); const t = btn.textContent; btn.textContent = 'Opening…'; btn.disabled = true;
   const hooks = hooksFor(session = {}); try { await permissions(); net = await make(hooks); if (net.ref) onState(structuredClone(net.ref.S)); } catch (e) { net = null; session = null; say(e.message || 'Something went wrong. Try again.'); }
   btn.textContent = t; btn.disabled = false; busy = false;
@@ -123,7 +129,7 @@ function drawLobby() {
   if (!host) return;
   $('modes').replaceChildren(...Object.entries(MODES).map(([k, m]) => seg(m[0], S.mode === k, () => net.ref.set('mode', k)))); $('modehint').textContent = MODES[S.mode][1];
   $('mins').replaceChildren(...[3, 5, 10].map(n => seg(n + ' min', S.mins === n, () => net.ref.set('mins', n))));
-  const lop = S.mode === 'team' && new Set(L.map(p => p.team)).size < 2; $('start').disabled = lop || L.length < 2 || !vision.ready; $('start').textContent = vision.failed ? 'Aim system failed. Reload the page' : vision.ready ? 'Start the fight' : `Loading aim ${Math.round(vision.progress * 100)}%`;
+  const lop = S.mode === 'team' && new Set(L.map(p => p.team)).size < 2; $('start').disabled = lop || L.length < 2 || !vision.ready && !vision.failed; $('start').textContent = vision.failed ? 'Aim did not load. Tap to retry' : vision.ready ? 'Start the fight' : `Loading aim ${Math.round(vision.progress * 100)}%`;
 }
 const seg = (t, on, onclick) => { const b = el('button', { textContent: t, onclick() { sfx.tap(); onclick(); } }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', on); return b; };
 const link = () => location.origin + location.pathname + location.search + '#' + S.code;
@@ -132,7 +138,7 @@ let qrFor; function qr(code) {
   x.fillStyle = '#fff'; x.fillRect(0, 0, 999, 999); x.fillStyle = '#35060f'; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect(o + j * s, o + i * s, s, s);
 }
 $('share').onclick = async () => { const u = link(); try { if (navigator.share) return await navigator.share({ title: 'Splathouse', text: 'Join my tomato fight. Code ' + S.code, url: u }); await navigator.clipboard.writeText(u); $('share').textContent = 'Link copied'; } catch (e) { if (e.name !== 'AbortError') ask(u, 'Done', null); } setTimeout(() => $('share').textContent = 'Share link', 1800); };
-$('start').onclick = async () => { if (S.players.length > 2 && S.players.some(p => !p.seen) && !await ask('Some shirts are not scanned yet, so hits may go to the wrong player.', 'Start anyway', 'Scan first')) return; net?.ref.start(); };
+$('start').onclick = async () => { if (vision.failed) { initVision(true).then(() => { if (S?.phase === 'lobby') drawLobby(); }); return drawLobby(); } if (S.players.length > 2 && S.players.some(p => !p.seen) && !await ask('Some shirts are not scanned yet, so hits may go to the wrong player.', 'Start anyway', 'Scan first')) return; net?.ref.start(); };
 $('again').onclick = () => { if (S.practice) net.ref.start(); else if (net?.ref) net.ref.lobby(); };
 
 /* ---------- shirt scan ---------- */
