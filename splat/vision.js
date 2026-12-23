@@ -1,5 +1,5 @@
 // Finds people in the camera picture, on the phone itself. No picture leaves the device.
-import './vcore.js?v=7';
+import './vcore.js?v=8';
 export const vision = { ready: false, failed: false, progress: 0, ms: 0, where: '' };
 let work = null, lm = null, busy = false, answer = null, sentAt = 0; const cv = document.createElement('canvas'); let cx = null;
 
@@ -13,7 +13,7 @@ export async function initVision(forceCpu, noWorker) {
     vision.progress = .85; const base = new URL('vendor', location.href).href;
     if (!noWorker && window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
       try {
-        work = new Worker('vworker.js?v=7');
+        work = new Worker('vworker.js?v=8');
         await new Promise((ok, no) => { const t = setTimeout(() => no(Error('slow')), 25000); work.onerror = e => { clearTimeout(t); no(Error(e.message || 'worker')); }; work.onmessage = e => { clearTimeout(t); e.data.ready ? (vision.where = 'worker ' + e.data.ready, ok()) : no(Error(e.data.bad)); }; work.postMessage({ model: model.slice().buffer, base, cpu: forceCpu }); });
         work.onmessage = e => answer?.(e.data); work.onerror = () => answer?.({ people: [], ms: 60 }); cx = cv.getContext('2d');
       } catch (e) { console.warn('worker aim unavailable, using main thread:', e.message); work?.terminate(); work = null; }
@@ -29,15 +29,15 @@ export async function initVision(forceCpu, noWorker) {
 // Centred crops, as a share of the short side. Tight ones find people far away, 'near' is the whole frame.
 const LADDER = [.18, .25, .5, 1], WIDE = [.5, .25, 'near', .5, .18], TIGHT = [.25, .18, .5]; let ci = 0, held = null, misses = 0; const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 export const looking = () => busy && performance.now() - sentAt < 4000;
-export async function look(video, scoped) { // resolves to people in video pixels, or null when still busy
+export async function look(video, scoped, colours = true) { // resolves to people in video pixels, or null when still busy
   const vw = video.videoWidth, vh = video.videoHeight; if (!vision.ready || !vw || looking()) return null;
   busy = true; sentAt = performance.now(); let out = [];
   const s = Math.min(vw, vh), list = scoped ? TIGHT : WIDE, kind = held ?? list[ci % list.length], w = kind === 'near' ? vw : s * kind, h = kind === 'near' ? vh : s * kind;
   const k = 256 / Math.max(w, h), x0 = (vw - w) / 2, y0 = (vh - h) / 2, W = Math.round(w * k), H = Math.round(h * k);
   try {
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } cx.drawImage(video, x0, y0, w, h, 0, 0, W, H); let ms;
-    if (work) { const bmp = await createImageBitmap(cv); const a = await new Promise(r => { const t = setTimeout(() => r({ people: [], ms: 200 }), 3500); answer = d => { clearTimeout(t); r(d); }; work.postMessage({ bmp }, [bmp]); }); out = a.people; ms = a.ms; if (a.mode) vision.where = 'worker ' + a.mode; }
-    else { const t = performance.now(); out = VCore.run(lm, cv, cx); ms = performance.now() - t; }
+    if (work) { const bmp = await createImageBitmap(cv); const a = await new Promise(r => { const t = setTimeout(() => r({ people: [], ms: 200 }), 3500); answer = d => { clearTimeout(t); r(d); }; work.postMessage({ bmp, colours }, [bmp]); }); out = a.people; ms = a.ms; if (a.mode) vision.where = 'worker ' + a.mode; }
+    else { const t = performance.now(); out = VCore.run(lm, cv, colours ? cx : null); ms = performance.now() - t; }
     vision.ms = vision.ms ? vision.ms * .8 + ms * .2 : ms;
   } catch (e) { out = []; }
   busy = false; const people = [];

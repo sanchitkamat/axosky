@@ -1,7 +1,7 @@
-import { URLS, IMG, bake, getSplat, warmSplats, juice } from './art.js?v=7';
-import { sfx, unlock, setMute } from './sfx.js?v=7';
-import { vision, initVision, look as lookOut, looking, hitZone, likeness } from './vision.js?v=7';
-import { hostParty, joinParty, practice, WEAPONS, CHEFS, flightOf } from './net.js?v=7';
+import { URLS, IMG, bake, getSplat, warmSplats, juice } from './art.js?v=8';
+import { sfx, unlock, setMute } from './sfx.js?v=8';
+import { vision, initVision, look as lookOut, looking, hitZone, likeness } from './vision.js?v=8';
+import { hostParty, joinParty, practice, WEAPONS, CHEFS, flightOf } from './net.js?v=8';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const COLS = ['#f5301f', '#f59300', '#3aa63f', '#2f6bff', '#a42be0'];
@@ -30,10 +30,11 @@ const mine = () => S?.players.find(p => p.id === me.id), who = id => S?.players.
 /* ---------- options ---------- */
 const OPT = {
   gfx: ['Graphics', 'auto', { auto: 'Auto', fast: 'Fast', sharp: 'Sharp' }], aim: ['Aim help', 'normal', { off: 'Off', normal: 'Normal', strong: 'Strong' }],
-  hand: ['Throw with', 'right', { right: 'Right hand', left: 'Left hand' }], sound: ['Sounds', 'on', { on: 'On', off: 'Off' }], voice: ['Announcer', 'on', { on: 'On', off: 'Off' }], shake: ['Move to dodge or reload', 'on', { on: 'On', off: 'Off' }],
+  hand: ['Throw with', 'right', { right: 'Right hand', left: 'Left hand' }], sound: ['Sounds', 'on', { on: 'On', off: 'Off' }], voice: ['Announcer', 'off', { on: 'On', off: 'Off' }], shake: ['Move to dodge or reload', 'on', { on: 'On', off: 'Off' }],
 };
 const opt = {}; for (const k in OPT) opt[k] = OPT[k][2][store.get('o-' + k)] ? store.get('o-' + k) : OPT[k][1];
-let level = 1; // 0 fast, 1 balanced, 2 sharp. Auto steps down when frames run slow
+const TIER = [{ d: 1, hd: false, gap: 170 }, { d: 1.25, hd: true, gap: 120 }, { d: 2, hd: true, gap: 90 }];
+let level = store.get('slowphone') === new Date().toDateString() ? 0 : 1; // 0 fast, 1 balanced, 2 sharp. Auto steps down when frames run slow, and remembers it for the day
 function applyOpts() { setMute(opt.sound === 'off'); level = { auto: Math.min(level, 1), fast: 0, sharp: 2 }[opt.gfx]; resize(); }
 function drawOpts() {
   $('optrows').replaceChildren(...Object.entries(OPT).map(([k, o]) => el('div', { className: 'orow' }, el('b', { textContent: o[0] }), el('div', { className: 'seg' }, ...Object.entries(o[2]).map(([v, t]) => seg(t, opt[k] === v, () => { opt[k] = v; store.set('o-' + k, v); if (k === 'gfx') level = 1; applyOpts(); drawOpts(); if (k === 'voice' && v === 'on') speak('Announcer on'); }))))));
@@ -69,7 +70,7 @@ async function permissions() {
   if (!navigator.mediaDevices?.getUserMedia) throw Error('This browser has no camera access. Open the link in Safari on iPhone or Chrome on Android.');
   await Promise.race([motion, new Promise(r => setTimeout(r, 20000))]);
   if (!stream?.active) {
-    const want = [{ facingMode: { ideal: 'environment' }, width: { ideal: level ? 1920 : 1280 }, height: { ideal: level ? 1080 : 720 }, frameRate: { ideal: 30 } }, { facingMode: 'environment' }, true]; let bad;
+    const want = [{ facingMode: { ideal: 'environment' }, width: { ideal: TIER[level].hd ? 1920 : 1280 }, height: { ideal: TIER[level].hd ? 1080 : 720 }, frameRate: { ideal: 30 } }, { facingMode: 'environment' }, true]; let bad;
     for (const v of want) { // fall back to plainer requests if the phone refuses the first
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: v }); bad = null; break; } catch (e) { bad = e; if (e.name === 'NotAllowedError') break; await new Promise(r => setTimeout(r, 400)); }
     }
@@ -79,7 +80,7 @@ async function permissions() {
   await Promise.race([video.play().catch(() => { }), new Promise(r => setTimeout(r, 2500))]); lockWake();
 }
 function sharpen() { // keep the lens focused, and use a smaller picture only when the phone struggles
-  const t = stream?.getVideoTracks()[0]; if (!t?.applyConstraints) return; const c = t.getCapabilities?.() || {}, want = { width: { ideal: level ? 1920 : 1280 }, height: { ideal: level ? 1080 : 720 }, frameRate: { ideal: 30 } };
+  const t = stream?.getVideoTracks()[0]; if (!t?.applyConstraints) return; const c = t.getCapabilities?.() || {}, want = { width: { ideal: TIER[level].hd ? 1920 : 1280 }, height: { ideal: TIER[level].hd ? 1080 : 720 }, frameRate: { ideal: 30 } };
   if (c.focusMode?.includes?.('continuous')) want.advanced = [{ focusMode: 'continuous' }]; t.applyConstraints(want).catch(() => { });
 }
 async function lockWake() { try { wake = await navigator.wakeLock?.request('screen'); } catch { } }
@@ -109,8 +110,8 @@ function cover() { const w = video.videoWidth || W, h = video.videoHeight || H, 
 function project(d) { const z = dot(d, V.f), x = dot(d, V.r), y = dot(d, V.u), F = focal(); return { front: z > .08, x: W / 2 + F * x / Math.max(z, .08), y: H / 2 - F * y / Math.max(z, .08), a: Math.atan2(-y, x), F }; }
 
 function resize() {
-  const w = innerWidth, h = innerHeight; D = Math.min(devicePixelRatio || 1, [1, 1.5, 2][level]); if (fx.width !== Math.round(w * D) || fx.height !== Math.round(h * D)) { fx.width = Math.round(w * D); fx.height = Math.round(h * D); }
-  if (w !== W || h !== H) { const old = goo.width ? goo.cloneNode() : null; if (old) old.getContext('2d').drawImage(goo, 0, 0); W = w; H = h; goo.width = W; goo.height = H; if (old) gg.drawImage(old, 0, 0, W, H); }
+  const w = innerWidth, h = innerHeight; D = Math.min(devicePixelRatio || 1, TIER[level].d); if (fx.width !== Math.round(w * D) || fx.height !== Math.round(h * D)) { fx.width = Math.round(w * D); fx.height = Math.round(h * D); }
+  if (w !== W || h !== H) { const old = goo.width ? goo.cloneNode() : null; if (old) old.getContext('2d').drawImage(goo, 0, 0); W = w; H = h; goo.width = W * .6 | 0; goo.height = H * .6 | 0; gg.setTransform(goo.width / W, 0, 0, goo.height / H, 0, 0); if (old) gg.drawImage(old, 0, 0, W, H); }
   if (screen === 'hud') { lefty(); barY = $('clock').getBoundingClientRect().top + 70; }
 }
 addEventListener('resize', resize); applyOpts();
@@ -151,7 +152,7 @@ function onState(n) {
   if (busy && !net && !n) return; const old = S; S = n; endAt = now() + n.left;
   if (n.phase === 'lobby') { if (screen !== 'scan') show('lobby'); drawLobby(); }
   if ((n.phase === 'count' || n.phase === 'play') && screen !== 'hud') { clearMatch(); show('hud'); $('modename').textContent = n.practice ? 'Practice' : MODES[n.mode][0]; }
-  if (n.phase === 'end' && old?.phase !== 'end') { unscope(); drawEnd(); show('end'); }
+  if (n.phase === 'end' && old?.phase !== 'end') { camNow(); unscope(); drawEnd(); show('end'); }
   if (screen === 'hud') { syncBots(); drawHud(); }
 }
 function syncBots() { const B = S.players.filter(p => p.bot); if (!B.length && !bots.length) return; bots = bots.filter(b => B.some(p => p.id === b.id)); B.forEach((p, i) => { if (!bots.some(b => b.id === p.id)) bots.push({ id: p.id, yaw: V.yaw + (S.practice ? (i - 1) * .75 : (i % 2 ? 1 : -1) * (.35 + i * .5 + Math.random() * .3)), pitch: .05 * i, s: Math.random() * 9, hurt: 0, big: p.boss ? 2 : 1 }); }); }
@@ -206,11 +207,12 @@ function identify(sig, taken) {
   const c = S.players.filter(p => p.id !== me.id && !p.bot && p.on && !taken.has(p.id)); if (!c.length) return null; if (c.length === 1 && S.players.filter(p => !p.bot).length === 2) return c[0].id;
   let best = null, top = -1; for (const p of c) { const l = sigs[p.id]; const v = l?.length && sig ? Math.max(...l.map(s => likeness(s, sig))) : .3; if (v > top) { top = v; best = p.id; } } return best;
 }
+let sees = 0;
 async function see() {
-  if (!vision.ready || !video.videoWidth || looking()) return; lastSee = now(); const from = viewAt(now() - LATE), found = await lookOut(video, zoomTo > 1); if (!found) return; const old = targets, taken = new Set();
+  if (!vision.ready || !video.videoWidth || looking()) return; lastSee = now(); const from = viewAt(now() - LATE), people = S ? S.players.filter(p => !p.bot).length : 9, colours = screen === 'scan' || people > 2 && (++sees % 3 === 0 || !targets.length || targets.some(t => !t.id)), found = await lookOut(video, zoomTo > 1, colours); if (!found) return; const old = targets, taken = new Set();
   targets = found.map(o => {
-    const prev = old.find(p => Math.hypot(p.o.sh.x + p.off[0] - o.sh.x, p.o.sh.y + p.off[1] - o.sh.y) < o.size * 1.4), votes = prev?.votes || {}; for (const k in votes) votes[k] *= .85;
-    if (S) { const id = identify(o.sig, taken); if (id) votes[id] = (votes[id] || 0) + 1; } const id = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] || null; if (id) taken.add(id);
+    const prev = old.find(p => Math.hypot(p.o.sh.x + p.off[0] - o.sh.x, p.o.sh.y + p.off[1] - o.sh.y) < o.size * 1.4), votes = prev?.votes || {}; if (o.sig) for (const k in votes) votes[k] *= .85;
+    if (S && (o.sig || people < 3)) { const id = identify(o.sig, taken); if (id) votes[id] = Math.min(8, (votes[id] || 0) + 1); } const id = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] || null; if (id) taken.add(id);
     return { o, votes, id, t: now(), from, off: turned(from), show: prev?.show || { x: o.sh.x, y: o.sh.y, size: o.size, hx: o.hip.x, hy: o.hip.y, pts: o.p.map(p => [p.x, p.y, p.v]) } };
   });
   if (!targets.length) targets = old.filter(t => now() - t.t < 300); if (scan && screen === 'scan') scanStep();
@@ -271,7 +273,7 @@ function land(s) { // my throw arrives
 }
 function burst(x, y, c, n, k = 1) { if (!level) n = n >> 1; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (80 + Math.random() * 380) * k; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, r: (2 + Math.random() * 7) * k, c: c[1 + Math.random() * 2 | 0], t: .5 + Math.random() * .4 }); } if (bits.length > 160) bits.splice(0, bits.length - 160); }
 function snap(id, skin) { // a keepsake of the hit, kept on this phone only
-  if (photos.length >= 8 || Math.random() < .3 && photos.length > 2) return; const c = document.createElement('canvas'); c.width = 380; c.height = 284; const x = c.getContext('2d'), vw = video.videoWidth, vh = video.videoHeight, w = Math.min(vw, vh * 4 / 3) * .8, h = w * 3 / 4; x.drawImage(video, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, 380, 284); x.drawImage(getSplat(skin), 100, 52, 180, 180); photos.push({ c, name: who(id)?.name || '' });
+  if (photos.length >= 6 || Math.random() < (level ? .4 : .75) && photos.length > 0) return; const c = document.createElement('canvas'); c.width = 380; c.height = 284; const x = c.getContext('2d'), vw = video.videoWidth, vh = video.videoHeight, w = Math.min(vw, vh * 4 / 3) * .8, h = w * 3 / 4; x.drawImage(video, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, 380, 284); x.drawImage(getSplat(skin), 100, 52, 180, 180); photos.push({ c, name: who(id)?.name || '' });
 }
 
 /* ---------- supply crates and kitchen spots ---------- */
@@ -306,7 +308,7 @@ let gift = null, e0 = -1;
 /* ---------- defences ---------- */
 function drawItems() { for (const k of ['foil', 'flour']) { $(k).querySelector('b').textContent = items[k] || 0; $(k).classList.toggle('none', !items[k]); } }
 function useItem(k) { if (!canAct()) return; if (!items[k]) return note(k === 'foil' ? 'No armour left. Find a crate' : 'No flour left. Find a crate', 1200); if (mine()[k]) return; items[k]--; net.send({ t: k }); k === 'foil' ? sfx.foil() : sfx.puff(); drawItems(); }
-function dodge() { const cd = 5000 * (chef().dodge || 1); if (!canAct() || now() - dodgeAt < cd) return; dodgeAt = now(); net.send({ t: 'dodge' }); sfx.dodge(); const h = $('hud'), b = $('dodge'); h.classList.remove('slide'); void h.offsetWidth; h.classList.add('slide'); b.style.setProperty('--cd', cd + 'ms'); b.classList.remove('cool'); void b.offsetWidth; b.classList.add('cool'); }
+function dodge() { const cd = 5000 * (chef().dodge || 1); if (!canAct() || now() - dodgeAt < cd) return; dodgeAt = now(); net.send({ t: 'dodge' }); sfx.dodge(); const b = $('dodge'); slideT = now() + 360; b.style.setProperty('--cd', cd + 'ms'); b.classList.remove('cool'); void b.offsetWidth; b.classList.add('cool'); }
 
 /* ---------- events from the referee ---------- */
 function onEvent(m) {
@@ -334,7 +336,7 @@ function onEvent(m) {
   }
   if (m.e === 'spawn' && toMe) { wipeGoo(); loads = {}; for (const k of GUNS) ammo[k] = Math.max(ammo[k], WEAPONS[k].mag); items.foil = Math.max(1, items.foil); drawItems(); drawSlots(); banner('Back in!', '#fff'); sfx.go(); }
 }
-function knocked(a) { sfx.dead(); setPan(false); unscope(); $('downs').textContent = `${a?.name || 'Someone'} got you. ${S.mode === 'coop' || S.mode === 'team' ? 'A team mate can aim at you to get you up.' : 'Wipe yourself down.'}`; downUntil = now() + (S.mode === 'coop' ? 15000 : 5000); }
+function knocked(a) { camNow(); sfx.dead(); setPan(false); unscope(); $('downs').textContent = `${a?.name || 'Someone'} got you. ${S.mode === 'coop' || S.mode === 'team' ? 'A team mate can aim at you to get you up.' : 'Wipe yourself down.'}`; downUntil = now() + (S.mode === 'coop' ? 15000 : 5000); }
 function iKnocked(b, m) { sfx.kill(m.streak); const t = m.bounty ? 'Crown down! Double points' : m.streak === 2 ? 'Double splat!' : m.streak === 3 ? 'Triple splat!' : m.streak > 3 ? 'Unstoppable!' : 'Knocked out ' + b.name; banner(t, m.bounty ? '#ffe14d' : '#fff'); speak(t); }
 function douse() { if (!mine()?.burn) return; net.send({ t: 'douse' }); burnRub = 0; sfx.sizzle(); note('Fire out', 900); }
 let downUntil = 0;
@@ -349,7 +351,7 @@ function freshGoo(w) { const o = +goo.style.opacity || 0; if (gooOn && o < gooTo
 function splatMe(w) {
   const big = Math.min(W, H) * (w === 'melon' ? 1.5 : w === 'egg' ? 1.25 : .9), n = w === 'egg' ? 2 : 1; sfx.splat(w); freshGoo(w); gooAt = now(); if (!gooOn) { gooOn = true; goo.style.display = ''; }
   for (let i = 0; i < n; i++) { const s = big * (.85 + Math.random() * .3), x = W * (.3 + Math.random() * .4), y = H * (.28 + Math.random() * .4); gg.save(); gg.translate(x, y); gg.rotate(Math.random() * 6); gg.drawImage(getSplat(w, true), -s / 2, -s / 2, s, s); gg.restore(); const c = juice(w); for (let j = 0; j < 7; j++) drips.push({ x: x + (Math.random() - .5) * s * .6, y: y + Math.random() * s * .2, r: 3 + Math.random() * 8, v: 30 + Math.random() * 90, end: y + s * (.35 + Math.random() * .5), c: c[Math.random() < .5 ? 0 : 1] }); }
-  burst(W / 2, H / 2, juice(w), 26); $('hud').classList.remove('shake'); void $('hud').offsetWidth; $('hud').classList.add('shake'); if (!store.get('wiped')) note('Rub the screen to wipe it clean', 3500);
+  burst(W / 2, H / 2, juice(w), 26); shakeT = now() + 260; if (!store.get('wiped')) note('Rub the screen to wipe it clean', 3500);
 }
 
 /* ---------- controls ---------- */
@@ -404,21 +406,27 @@ function clock() {
 }
 
 /* ---------- draw loop ---------- */
-let heartT = 0, prevT = now(), prevAim = '', slow = 0, count = 0, paceT = now();
-function pace(t) { // auto graphics: if frames run slow for two seconds, step down
-  if (screen !== 'hud' || document.hidden) { paceT = t; count = 0; return; } count++; if (t - paceT < 2000) return; const ms = (t - paceT) / count; window.__fps = Math.round(1000 / ms); paceT = t; count = 0;
-  if (opt.gfx === 'auto' && ms > 23 && level > 0) { if (++slow > 1) { level--; slow = 0; resize(); if (!level) sharpen(); } } else slow = 0;
+let heartT = 0, prevT = now(), prevAim = '', slow = 0, count = 0, quick = 0, paceT = now(), capped = 0, shakeT = 0, slideT = 0;
+let camLater = false; const camNow = () => { if (camLater) { camLater = false; sharpen(); } }; // changing the camera can freeze the picture, so wait for a quiet moment
+function pace(t, gap) { // auto graphics: checks every second and steps down before it feels slow
+  if (screen !== 'hud' || document.hidden) { paceT = t; count = quick = 0; return; } count++; if (gap < 25) quick++; if (t - paceT < 1000) return;
+  const ms = (t - paceT) / count, half = quick < count * .06 && ms > 31 && ms < 36; window.__fps = Math.round(1000 / ms); paceT = t; count = quick = 0;
+  if (half) { if (++capped === 4) note('The phone is holding the game at half speed. Turn off Low Power Mode for smoother play', 6000); return; } capped = 0; // a steady 30 is the battery saver, not the graphics
+  if (opt.gfx === 'auto' && level > 0 && ms > 20.5) { slow += ms > 28 ? 2 : 1; if (slow >= 2) { level--; slow = 0; store.set('slowphone', new Date().toDateString()); resize(); camLater = true; } } else slow = Math.max(0, slow - .5);
 }
+// Look for people often while aiming at someone, less often otherwise. That leaves the graphics chip free to draw.
+function gapNow() { const base = TIER[level].gap, busy = vision.ms * (vision.where.startsWith('worker') ? 2 : 3); if (screen === 'scan') return Math.max(110, busy); if (S?.phase === 'play' && !mine()?.alive) return 400; return Math.max(base * (holding || shots.length ? .75 : targets.length ? 1 : 1.15), busy); }
 const mate = a => { const p = who(a.id); return !!p && !p.bot && (S.mode === 'coop' || S.mode === 'team' && p.team === mine()?.team); };
 function frame(t) {
-  requestAnimationFrame(frame); const dt = Math.min(.05, (t - prevT) / 1000); prevT = t; if (screen !== 'hud' && screen !== 'scan') return;
-  zoom += (zoomTo - zoom) * Math.min(1, dt * 14); if (Math.abs(zoom - zoomTo) < .004) zoom = zoomTo; const z = zoom === 1 ? '' : `scale(${zoom.toFixed(3)})`; if (video.style.transform !== z) video.style.transform = z;
-  pace(t); if (now() - lastSee > Math.max(level ? 80 : 130, vision.ms * (vision.where.startsWith('worker') ? 1.3 : 2.4))) see();
+  requestAnimationFrame(frame); if (t - prevT < 11) return; const gap = t - prevT, dt = Math.min(.05, gap / 1000); prevT = t; if (screen !== 'hud' && screen !== 'scan') return;
+  zoom += (zoomTo - zoom) * Math.min(1, dt * 14); if (Math.abs(zoom - zoomTo) < .004) zoom = zoomTo; const kick = shakeT > t ? (shakeT - t) / 260 : 0, slip = slideT > t ? Math.sin((slideT - t) / 360 * 3.14) : 0, z = kick || slip ? `translate(${(Math.sin(t / 14) * 9 * kick - 46 * slip).toFixed(1)}px,${(Math.cos(t / 11) * 6 * kick).toFixed(1)}px) scale(${(zoom * (1 + .03 * kick + .1 * slip)).toFixed(3)})` : zoom === 1 ? '' : `scale(${zoom.toFixed(3)})`; // only the picture shakes; moving every button was costly
+  if (video.style.transform !== z) video.style.transform = z;
+  pace(t, gap); if (now() - lastSee > gapNow()) see();
   g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); const c = cover();
   for (const q of targets) {
     const k = Math.min(1, dt * 18), s = q.show, o = q.o, n = turned(q.from), jx = n[0] - q.off[0], jy = n[1] - q.off[1]; q.off = n;
     const go = (key, to, j) => { s[key] += j; s[key] += (to - s[key]) * k; }; go('x', o.sh.x + n[0], jx); go('y', o.sh.y + n[1], jy); go('hx', o.hip.x + n[0], jx); go('hy', o.hip.y + n[1], jy); s.size += (o.size - s.size) * k;
-    for (let i = 0; i < 33; i++) { const a = s.pts[i], b = o.p[i]; a[0] += jx; a[1] += jy; a[0] += (b.x + n[0] - a[0]) * k; a[1] += (b.y + n[1] - a[1]) * k; a[2] = b.v; } drawTag(q, c);
+    for (const i of [0, 7, 8]) { const a = s.pts[i], b = o.p[i]; a[0] += jx; a[1] += jy; a[0] += (b.x + n[0] - a[0]) * k; a[1] += (b.y + n[1] - a[1]) * k; a[2] = b.v; } drawTag(q, c);
   }
   if (screen === 'scan') return; if (!S) return; clock();
   aim = canAct() ? pick() : null; const key = aim ? aim.thing ? aim.thing.kind : aim.id + aim.zone + (aim.t ? Math.round(aim.t.o.m) : '') + who(aim.id)?.alive : ''; if (key !== prevAim) { prevAim = key; $('cross').classList.toggle('on', !!aim && !aim.thing && !mate(aim)); $('cross').classList.toggle('loot', !!aim?.thing); $('cross').classList.toggle('head', aim?.zone === 'head'); const many = S.players.filter(p => !p.bot).length > 2; $('aimname').textContent = aim?.t && who(aim.id) && !many && !mate(aim) ? '' : aim?.t && mate(aim) && !who(aim.id).alive ? 'Hold to revive ' + who(aim.id).name : aim ? aim.thing ? aim.thing.kind === 'crate' ? 'Supply crate' : SPOTS[aim.thing.kind][0] : (who(aim.id)?.name || 'Someone') + (mate(aim) ? ' (team mate)' : '') : ''; $('aimname').classList.toggle('tap', !!aim?.t && S.players.filter(p => !p.bot).length > 2); }
@@ -431,19 +439,33 @@ function frame(t) {
   g.textAlign = 'left'; g.font = '800 30px Saira,sans-serif'; g.lineWidth = 5; g.lineJoin = 'round'; for (const f of floats) { const k = (now() - f.t0) / 900; g.globalAlpha = clamp(2 - k * 2, 0, 1); g.strokeStyle = '#16060f'; g.fillStyle = f.c; g.strokeText(f.t, f.x, f.y - k * 50); g.fillText(f.t, f.x, f.y - k * 50); } g.globalAlpha = 1; floats = floats.filter(f => now() - f.t0 < 900);
 }
 // Bright outline around the whole body, so people stand out from the room.
-const oc = document.createElement('canvas'), og = oc.getContext('2d'), LIMB = [[11, 13], [13, 15], [15, 19], [12, 14], [14, 16], [16, 20], [23, 25], [25, 27], [27, 31], [24, 26], [26, 28], [28, 32]];
-function outline(q, c, col) {
-  const K = level ? .6 : .4, s = q.show, P = s.pts.map(p => [(c.x + p[0] * c.s) * K, (c.y + p[1] * c.s) * K, p[2]]), r = s.size * c.s * K, w = Math.ceil(W * K), h = Math.ceil(H * K); if (oc.width !== w || oc.height !== h) { oc.width = w; oc.height = h; } else og.clearRect(0, 0, w, h);
+// It is drawn once per camera check into a small stamp, then the stamp just follows the person, so frames stay cheap.
+const LIMB = [[11, 13], [13, 15], [15, 19], [12, 14], [14, 16], [16, 20], [23, 25], [25, 27], [27, 31], [24, 26], [26, 28], [28, 32]], stamps = [];
+function stamp(o, col) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of o.p) if (p.v > .35) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const pad = o.size * .75; x0 = Math.max(x0 - pad, -pad); y0 = Math.max(y0 - pad * 1.2, -pad); x1 = Math.min(x1 + pad, video.videoWidth + pad); y1 = Math.min(y1 + pad * .6, video.videoHeight + pad); const w = x1 - x0, h = y1 - y0, K = Math.min((level ? 300 : 200) / Math.max(w, h), 1);
+  const cv = stamps.length > 3 ? stamps.shift() : document.createElement('canvas'), W2 = Math.ceil(w * K), H2 = Math.ceil(h * K); stamps.push(cv); cv.width = W2; cv.height = H2; const og = cv.getContext('2d'), P = o.p.map(p => [(p.x - x0) * K, (p.y - y0) * K, p.v]), r = o.size * K;
   const hx = (P[7][0] + P[8][0] + P[0][0]) / 3, hy = (P[7][1] + P[8][1] + P[0][1]) / 3, hr = Math.max(Math.hypot(P[7][0] - P[8][0], P[7][1] - P[8][1]) * .72, r * .3), body = new Path2D(), arms = new Path2D();
-  body.moveTo(P[11][0], P[11][1]); for (const i of [12, 24, 23]) body.lineTo(P[i][0], P[i][1]); body.closePath(); for (const [a, b] of LIMB) if (P[a][2] > .45 && P[b][2] > .4) { arms.moveTo(P[a][0], P[a][1]); arms.lineTo(P[b][0], P[b][1]); }
-  const neck = new Path2D(); neck.moveTo(hx, hy); neck.lineTo((P[11][0] + P[12][0]) / 2, (P[11][1] + P[12][1]) / 2);
-  const paint = e => { og.lineJoin = og.lineCap = 'round'; og.lineWidth = r * .42 + e * 2; og.stroke(body); og.fill(body); og.lineWidth = r * .38 + e * 2; og.stroke(arms); og.lineWidth = r * .36 + e * 2; og.stroke(neck); og.beginPath(); og.ellipse(hx, hy - hr * .18, hr + e, hr * 1.32 + e, 0, 0, 7); og.fill(); };
-  const e = clamp(r * .035, 1.6, 3.4) * (K / .6); og.strokeStyle = og.fillStyle = '#fff'; og.globalAlpha = .5; paint(e * 2); og.globalAlpha = 1; og.strokeStyle = og.fillStyle = col; paint(e * 1.25); og.globalCompositeOperation = 'destination-out'; paint(0); og.globalCompositeOperation = 'source-over'; g.drawImage(oc, 0, 0, W, H); return [hx / K, (hy - hr * 1.5) / K];
+  body.moveTo(P[11][0], P[11][1]); for (const i of [12, 24, 23]) body.lineTo(P[i][0], P[i][1]); body.closePath(); for (const [a, b] of LIMB) if (P[a][2] > .45 && P[b][2] > .4) { arms.moveTo(P[a][0], P[a][1]); arms.lineTo(P[b][0], P[b][1]); } arms.moveTo(hx, hy); arms.lineTo((P[11][0] + P[12][0]) / 2, (P[11][1] + P[12][1]) / 2);
+  og.lineJoin = og.lineCap = 'round'; const paint = e => { og.lineWidth = r * .42 + e * 2; og.stroke(body); og.fill(body); og.lineWidth = r * .38 + e * 2; og.stroke(arms); og.beginPath(); og.ellipse(hx, hy - hr * .18, hr + e, hr * 1.32 + e, 0, 0, 7); og.fill(); };
+  const e = clamp(2.4 * K / cover().s, 1.1, 4); og.strokeStyle = og.fillStyle = '#fff'; og.globalAlpha = .5; paint(e * 1.9); og.globalAlpha = 1; og.strokeStyle = og.fillStyle = col; paint(e * 1.2); og.globalCompositeOperation = 'destination-out'; paint(0);
+  return { cv, col, o, dx: x0 - o.sh.x, dy: y0 - o.sh.y, w, h, tx: x0 + hx / K - o.sh.x, ty: y0 + (hy - hr * 1.5) / K - o.sh.y };
+}
+function outline(q, c, col) {
+  if (!q.st || q.st.col !== col) q.st = stamp(q.o, col); const t = q.st, s = q.show, k = s.size / q.o.size, x = c.x + s.x * c.s, y = c.y + s.y * c.s, m = k * c.s;
+  g.drawImage(t.cv, x + t.dx * m, y + t.dy * m, t.w * m, t.h * m); return [x + t.tx * m, y + t.ty * m];
 }
 function wear(q, c, p) { // hat follows the head, the leader wears the crown
   const L = q.show.pts, a = L[7], b = L[8], name = S.crown === p.id ? 'crown' : HATS[p.hat || 0]?.[0]; if (!name || name === 'none' || L[0][2] < .3) return 0;
   let an = Math.atan2(a[1] - b[1], a[0] - b[0]); if (an > 1.57) an -= 3.142; if (an < -1.57) an += 3.142; const w = Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]) * 1.25, q.show.size * .55) * c.s * 1.35;
   g.save(); g.translate(c.x + (a[0] + b[0]) / 2 * c.s, c.y + (a[1] + b[1]) / 2 * c.s); g.rotate(an); g.drawImage(IMG[name], -w / 2, -w * 1.3, w, w); g.restore(); return w * .7;
+}
+// Name tags are drawn when their text changes, not every frame.
+const tags = new Map();
+function tagFor(p, o, pal) {
+  const n = p.alive ? `${p.name}  ${Math.round(o.m)} m` : p.name + '  down', hp = HOLDS() ? -1 : Math.round(p.hp / p.max * 40), key = n + hp + pal + p.col; let t = tags.get(p.id); if (t?.key === key) return t;
+  if (!t) tags.set(p.id, t = { cv: document.createElement('canvas') }); const x = t.cv.getContext('2d'), F = '800 17px Saira,Rubik,sans-serif', R = 2; x.font = F; const w = Math.ceil(Math.max(76, x.measureText(n).width + 34)); t.key = key; t.w = w; t.cv.width = w * R; t.cv.height = 28 * R; x.scale(R, R);
+  x.fillStyle = '#16060fd0'; x.beginPath(); x.roundRect(0, 0, w, 28, 6); x.fill(); x.fillStyle = colour(p); x.beginPath(); x.arc(13, 12, 5, 0, 7); x.fill(); x.font = F; x.fillStyle = '#fff3e0'; x.fillText(n, 24, 18); if (hp >= 0) { x.fillStyle = '#ffffff33'; x.fillRect(0, 25, w, 3); x.fillStyle = pal ? '#4dffa6' : p.hp > p.max * .35 ? '#ffc94d' : '#ff3b30'; x.fillRect(0, 25, w * hp / 40, 3); } return t;
 }
 function drawTag(q, c) {
   const o = q.o, s = q.show, x = c.x + s.x * c.s, y = c.y + s.y * c.s, r = s.size * c.s, h = Math.hypot(s.hx - s.x, s.hy - s.y) * c.s, p = who(q.id); if (screen === 'scan') { outline(q, c, '#7dffb0'); return; } if (!p && !S?.practice) return;
@@ -451,8 +473,8 @@ function drawTag(q, c) {
   const pal = p && mate(q), top = outline(q, c, !p ? '#ffffff' : !p.alive ? '#b9a6ad' : pal ? '#4dffa6' : '#ff3b30'); if (!p) return; const hatH = wear(q, c, p);
   if (p.pan && p.alive) { const w = r * 2.5; g.globalAlpha = .9; g.drawImage(IMG.shield, x - w / 2, y - r * .5, w, w * 1.13); g.globalAlpha = 1; }
   else if (p.foil > 0) { g.globalAlpha = .75; g.drawImage(IMG.foil, x - r * .75, y - r * .25, r * 1.5, r * 1.5); g.globalAlpha = 1; }
-  g.font = '800 17px Saira,Rubik,sans-serif'; const n = p.alive ? `${p.name}  ${Math.round(o.m)} m` : p.name + '  down', w = Math.max(76, g.measureText(n).width + 34), above = top[1] - hatH - 40, side = above < barY + 18, ty = side ? Math.max(barY + 22, top[1]) : above, tx = clamp(side ? top[0] + r * .9 + w / 2 : top[0], w / 2 + 6, W - w / 2 - 6); // beside the head when there is no room above it
-  g.fillStyle = '#16060fd0'; g.beginPath(); g.roundRect(tx - w / 2, ty, w, 28, 6); g.fill(); g.fillStyle = colour(p); g.beginPath(); g.arc(tx - w / 2 + 13, ty + 12, 5, 0, 7); g.fill(); g.fillStyle = '#fff3e0'; g.textAlign = 'left'; g.fillText(n, tx - w / 2 + 24, ty + 18); if (!HOLDS()) { g.fillStyle = '#ffffff33'; g.fillRect(tx - w / 2, ty + 25, w, 3); g.fillStyle = pal ? '#4dffa6' : p.hp > p.max * .35 ? '#ffc94d' : '#ff3b30'; g.fillRect(tx - w / 2, ty + 25, w * p.hp / p.max, 3); }
+  const t = tagFor(p, o, pal), w = t.w, above = top[1] - hatH - 40, side = above < barY + 18, ty = side ? Math.max(barY + 22, top[1]) : above, tx = clamp(side ? top[0] + r * .9 + w / 2 : top[0], w / 2 + 6, W - w / 2 - 6); // beside the head when there is no room above it
+  g.drawImage(t.cv, tx - w / 2, ty, w, 28);
   if (S.rotten === q.id) g.drawImage(S.mode === 'king' ? IMG.spatula : IMG.rotten, tx - 18, ty - 40, 36, 36);
 }
 function world(t, dt) {

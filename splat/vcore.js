@@ -5,8 +5,8 @@ self.VCore = {
     return lib.PoseLandmarker.createFromOptions(files, { canvas, baseOptions: { modelAssetBuffer: model.slice(), delegate }, runningMode: 'IMAGE', numPoses: 2, minPoseDetectionConfidence: .4, minPosePresenceConfidence: .4 });
   },
   run(lm, cv, cx) {
-    const L = lm.detect(cv).landmarks; if (!L.length) return []; const px = cx.getImageData(0, 0, cv.width, cv.height).data;
-    return L.map(l => ({ l: l.map(q => [q.x, q.y, q.visibility ?? 1]), sig: this.shirt(l, px, cv.width, cv.height) }));
+    const L = lm.detect(cv).landmarks; if (!L.length) return []; const px = cx && cx.getImageData(0, 0, cv.width, cv.height).data; // reading pixels back is slow, so only when shirts matter
+    return L.map(l => ({ l: l.map(q => [q.x, q.y, q.visibility ?? 1]), sig: px ? this.shirt(l, px, cv.width, cv.height) : null }));
   },
   // Colour signature of the shirt: 24 hue bins + 4 neutral bins.
   shirt(L, d, W, H) {
