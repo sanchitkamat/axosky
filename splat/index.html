@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body data-screen="home">
 <video id="cam" playsinline muted autoplay></video>
@@ -23,6 +23,7 @@
   <div class="panel">
     <h1>Splathouse</h1>
     <p class="lead">Your house. Your phones. A tomato fight.</p>
+    <div id="level"></div>
     <label for="name">Your name</label>
     <input id="name" maxlength="12" autocomplete="off" autocapitalize="words" placeholder="Name" enterkeyhint="done">
     <div id="cols" role="radiogroup" aria-label="Your colour"></div>
@@ -40,10 +41,11 @@
         <div id="plist"></div>
         <p id="scanhint"></p>
         <h3>Your chef</h3><div class="seg wrap" id="chefs" role="radiogroup" aria-label="Your chef"></div><p id="chefhint"></p>
+        <h3>Your hat</h3><div class="seg wrap" id="hats" role="radiogroup" aria-label="Your hat"></div><p id="road"></p>
         <div id="hostset">
           <h3>Game</h3><div class="seg" id="modes" role="radiogroup" aria-label="Game mode"></div><p id="modehint"></p>
           <div class="seg" id="mins" role="radiogroup" aria-label="Match length"></div>
-          <div class="orow"><b>Health</b><div class="seg" id="hps"></div></div><div class="orow"><b>Crates and spots</b><div class="seg" id="loots"></div></div>
+          <div class="orow"><b>Damage</b><div class="seg" id="dmgs"></div></div><div class="orow"><b>Health</b><div class="seg" id="hps"></div></div><div class="orow"><b>Crates and spots</b><div class="seg" id="loots"></div></div>
         </div>
         <p id="guestset"></p>
         <button id="start" class="big">Start the fight</button>
@@ -84,11 +86,13 @@
   <div id="panup"><img alt=""></div>
   <div id="down"><b id="downt"></b><span id="downs"></span></div>
   <div id="count"></div>
+  <div id="missions"></div>
+  <div id="ping"></div>
   <div id="banner"></div>
 </section>
 
 <section id="end" class="screen">
-  <div class="panel wide"><h2 id="wintitle"></h2><div id="podium"></div><div id="table"></div><div id="awards"></div><div id="photos"></div>
+  <div class="panel wide"><h2 id="wintitle"></h2><div id="podium"></div><div id="xpline"></div><div id="table"></div><div id="awards"></div><div id="photos"></div>
   <div class="row"><button id="again" class="big">Rematch</button><button id="leave2" class="alt">Leave</button></div><p id="endhint"></p></div>
 </section>
 
@@ -97,6 +101,6 @@
 <div id="modal" hidden><div><p id="mtext"></p><div class="row"><button id="myes" class="big"></button><button id="mno" class="alt"></button></div></div></div>
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="main.js?v=5"></script>
+<script type="module" src="main.js?v=6"></script>
 </body>
 </html>

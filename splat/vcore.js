@@ -2,7 +2,7 @@
 self.VCore = {
   async make(lib, base, model, delegate, canvas) {
     const files = await lib.FilesetResolver.forVisionTasks(base);
-    return lib.PoseLandmarker.createFromOptions(files, { canvas, baseOptions: { modelAssetBuffer: model.slice(), delegate }, runningMode: 'IMAGE', numPoses: 2, minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5 });
+    return lib.PoseLandmarker.createFromOptions(files, { canvas, baseOptions: { modelAssetBuffer: model.slice(), delegate }, runningMode: 'IMAGE', numPoses: 2, minPoseDetectionConfidence: .4, minPosePresenceConfidence: .4 });
   },
   run(lm, cv, cx) {
     const L = lm.detect(cv).landmarks; if (!L.length) return []; const px = cx.getImageData(0, 0, cv.width, cv.height).data;
