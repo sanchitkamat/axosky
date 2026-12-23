@@ -4,11 +4,11 @@ const opts = () => { const p = q.get('peer'); if (!p) return { debug: 0 }; const
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ', newCode = () => Array.from({ length: 4 }, () => ABC[Math.random() * ABC.length | 0]).join('');
 export const MAX = 5;
 export const WEAPONS = {
-  tomato: { name: 'Tomato', dmg: 12, mag: 8, reload: 1300, rate: 340, flight: 330, size: 1 },
-  egg: { name: 'Egg', dmg: 6, mag: 3, reload: 2200, rate: 600, flight: 380, size: .8 },
-  corn: { name: 'Corn', dmg: 18, mag: 2, reload: 3000, rate: 800, flight: 300, size: .85, far: true }, // long range: no fall-off
-  melon: { name: 'Melon', dmg: 32, mag: 1, reload: 0, rate: 900, flight: 620, size: 1.7 },
-  chilli: { name: 'Chilli', dmg: 5, mag: 2, reload: 3200, rate: 700, flight: 400, size: .95 },
+  tomato: { name: 'Tomato', dmg: 12, mag: 8, reload: 1300, rate: 340, flight: 330, size: 1, text: 'quick and steady' },
+  egg: { name: 'Egg', dmg: 8, mag: 4, reload: 1900, rate: 560, flight: 380, size: .8, text: 'covers their screen' },
+  corn: { name: 'Corn', dmg: 18, mag: 3, reload: 2600, rate: 760, flight: 300, size: .85, far: true, text: 'same damage at any distance' }, // long range: no fall-off
+  melon: { name: 'Melon', dmg: 34, mag: 1, reload: 4500, rate: 900, flight: 620, size: 1.7, text: 'slow and heavy' },
+  chilli: { name: 'Chilli', dmg: 6, mag: 2, reload: 3000, rate: 700, flight: 400, size: .95, text: 'plus 15 burn' },
   storm: { hidden: true, dmg: 18, rate: 0, flight: 1100 },
 };
 const BURN = 3, ZONE = { head: 1.6, body: 1, arm: .8, leg: .8 };

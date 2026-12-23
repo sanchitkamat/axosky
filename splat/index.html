@@ -5,12 +5,13 @@
 <title>Splathouse</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="description" content="A camera food fight for 2 to 5 phones. Join a party, find each other around the house, throw tomatoes.">
-<meta name="theme-color" content="#d81f3c">
+<meta name="theme-color" content="#1a0710">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="preload" href="fonts/saira800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body data-screen="home">
 <video id="cam" playsinline muted autoplay></video>
@@ -19,35 +20,44 @@
 <canvas id="goo"></canvas>
 
 <section id="home" class="screen">
-  <div class="poster" aria-hidden="true"><img id="heroTom" alt=""><img id="heroPan" alt=""><img id="heroEgg" alt=""></div>
+  <div class="poster" aria-hidden="true"><img id="heroPan" alt=""><img id="heroTom" alt=""><img id="heroEgg" alt=""></div>
   <div class="panel">
     <h1>Splathouse</h1>
     <p class="lead">Your house. Your phones. A tomato fight.</p>
     <div id="level"></div>
-    <label for="name">Your name</label>
+    <div class="who"><label for="name">Your name</label>
     <input id="name" maxlength="12" autocomplete="off" autocapitalize="words" placeholder="Name" enterkeyhint="done">
-    <div id="cols" role="radiogroup" aria-label="Your colour"></div>
+    <div id="cols" role="radiogroup" aria-label="Your colour"></div></div>
     <button id="create" class="big">Create a party</button>
-    <div class="join"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Party code"><button id="join" class="big alt">Join</button></div>
-    <div class="links"><button id="solo" class="text">Practise alone against crows</button><button class="text optbtn">Options</button></div>
+    <div class="join"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Party code"><button id="join" class="alt">Join</button></div>
+    <div class="links"><button id="solo" class="text">Practise alone</button><button class="text optbtn">Options</button></div>
   </div>
 </section>
 
-<section id="lobby" class="screen">
+<section id="lobby" class="screen" data-tab="party">
   <div class="panel wide">
     <div class="cols2">
       <div class="invite"><p>Party code</p><div id="lcode"></div><canvas id="qr" width="232" height="232" aria-label="QR code to join"></canvas><button id="share" class="alt">Share link</button></div>
       <div class="party">
-        <div id="plist"></div>
-        <p id="scanhint"></p>
-        <h3>Your chef</h3><div class="seg wrap" id="chefs" role="radiogroup" aria-label="Your chef"></div><p id="chefhint"></p>
-        <h3>Your hat</h3><div class="seg wrap" id="hats" role="radiogroup" aria-label="Your hat"></div><p id="road"></p>
-        <div id="hostset">
-          <h3>Game</h3><div class="seg" id="modes" role="radiogroup" aria-label="Game mode"></div><p id="modehint"></p>
-          <div class="seg" id="mins" role="radiogroup" aria-label="Match length"></div>
-          <div class="orow"><b>Damage</b><div class="seg" id="dmgs"></div></div><div class="orow"><b>Health</b><div class="seg" id="hps"></div></div><div class="orow"><b>Crates and spots</b><div class="seg" id="loots"></div></div>
+        <div id="tabs" role="tablist"><button role="tab" data-t="party" aria-selected="true">Players</button><button role="tab" data-t="kit" aria-selected="false">Your kit</button><button role="tab" data-t="match" aria-selected="false">Match</button></div>
+        <div class="tab" data-p="party">
+          <div id="plist"></div>
+          <p id="scanhint"></p>
+          <p id="road"></p>
         </div>
-        <p id="guestset"></p>
+        <div class="tab" data-p="kit">
+          <h3>Chef</h3><div class="seg wrap" id="chefs" role="radiogroup" aria-label="Your chef"></div><p id="chefhint"></p>
+          <h3>Hat</h3><div class="seg wrap" id="hats" role="radiogroup" aria-label="Your hat"></div>
+          <h3>Food</h3><div id="foods"></div>
+        </div>
+        <div class="tab" data-p="match">
+          <div id="hostset">
+            <div class="seg" id="modes" role="radiogroup" aria-label="Game mode"></div><p id="modehint"></p>
+            <div class="orow"><b>Length</b><div class="seg" id="mins" role="radiogroup" aria-label="Match length"></div></div>
+            <div class="orow"><b>Damage</b><div class="seg" id="dmgs"></div></div><div class="orow"><b>Health</b><div class="seg" id="hps"></div></div><div class="orow"><b>Crates and spots</b><div class="seg" id="loots"></div></div>
+          </div>
+          <p id="guestset"></p>
+        </div>
         <button id="start" class="big">Start the fight</button>
         <div class="links"><button class="text optbtn">Options</button><button id="leave1" class="text">Leave party</button></div>
       </div>
@@ -62,28 +72,28 @@
 </section>
 
 <section id="hud" class="screen">
+  <div id="fireglow"></div>
   <div id="score"></div>
   <div id="clock"><b id="time"></b><span id="modename"></span></div>
   <div id="feed" aria-live="polite"></div>
-  <button id="quit" aria-label="Leave match">✕</button>
+  <button id="quit" class="mini" aria-label="Leave match"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <button id="taunt" class="mini" aria-label="Taunt"><svg viewBox="0 0 24 24"><path d="M4 5h16v11h-9l-5 4v-4H4z"/></svg></button>
+  <div id="taunts" hidden></div>
+  <div id="panup"><img alt=""><svg viewBox="0 0 300 340" aria-hidden="true"><path d="M96 70l26 48-18 34 40 30M122 118l44-12M208 92l-20 58 26 30-34 62M188 150l-44 32"/><path d="M144 182l-10 62 24 42M180 242l-22 44M104 152l-34 26 14 52"/></svg><u></u></div>
   <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
   <div id="mark"></div>
   <div id="aimname"></div>
   <div id="note"></div>
-  <div id="vitals"><div id="slots"></div><div class="hp"><i id="hpghost"></i><i id="hpbar"></i><i id="foilbar"></i><b id="hpnum"></b></div></div>
+  <div id="vitals"><div id="gunname"></div><div id="slots"></div><div class="hp"><b id="hpnum"></b><div><i id="hpghost"></i><i id="hpbar"></i><i id="foilbar"></i></div></div></div>
   <button id="fire" class="ctl"><img alt=""><span>Throw</span></button>
   <button id="fire2" class="ctl" aria-label="Throw, left hand"><img alt=""></button>
   <button id="scope" class="ctl"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg><span>Scope</span></button>
-  <button id="reload" class="ctl"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg><span>Reload</span></button>
+  <button id="reload" class="ctl" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg><span id="mag"></span><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg></button>
   <button id="storm" class="ctl" hidden><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 9-12h-6z"/></svg><span>Storm</span><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg></button>
-  <button id="taunt" aria-label="Taunt"><svg viewBox="0 0 24 24"><path d="M4 5h16v11h-9l-5 4v-4H4z"/></svg></button>
-  <div id="taunts" hidden></div>
-  <div id="fireglow"></div>
-  <button id="pan" class="ctl"><img alt=""><span>Block</span><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg></button>
-  <button id="foil" class="ctl item" aria-label="Foil shield"><img alt=""><b></b></button>
+  <button id="pan" class="ctl"><img alt=""><span>Shield</span><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg></button>
+  <button id="foil" class="ctl item" aria-label="Foil armour"><img alt=""><b></b></button>
   <button id="flour" class="ctl item" aria-label="Flour cloud"><img alt=""><b></b></button>
   <button id="dodge" class="ctl item" aria-label="Dodge"><img alt=""></button>
-  <div id="panup"><img alt=""></div>
   <div id="down"><b id="downt"></b><span id="downs"></span></div>
   <div id="count"></div>
   <div id="missions"></div>
@@ -97,10 +107,10 @@
 </section>
 
 <p id="msg" role="alert"></p>
-<div id="opts" hidden><div><h2>Options</h2><div id="optrows"></div><button id="optdone" class="big">Done</button></div></div>
-<div id="modal" hidden><div><p id="mtext"></p><div class="row"><button id="myes" class="big"></button><button id="mno" class="alt"></button></div></div></div>
+<div id="opts" hidden><div class="panel"><h2>Options</h2><div id="optrows"></div><button id="optdone" class="big">Done</button></div></div>
+<div id="modal" hidden><div class="panel"><p id="mtext"></p><div class="row"><button id="myes" class="big"></button><button id="mno" class="alt"></button></div></div></div>
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="main.js?v=6"></script>
+<script type="module" src="main.js?v=7"></script>
 </body>
 </html>

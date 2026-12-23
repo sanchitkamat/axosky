@@ -1,6 +1,6 @@
 // Runs person detection off the main thread, so the game keeps drawing smoothly.
 self.exports = {}; self.module = { exports: self.exports };
-importScripts('vendor/vision_bundle.cjs.js', 'vcore.js?v=6');
+importScripts('vendor/vision_bundle.cjs.js', 'vcore.js?v=7');
 const lib = self.module.exports.PoseLandmarker ? self.module.exports : self.exports; let lm, model, base, mode, cv, cx, blank = 0, saw = false;
 async function make(d) { mode = d; lm = await VCore.make(lib, base, model, d, new OffscreenCanvas(1, 1)); cv ||= new OffscreenCanvas(256, 256); cx ||= cv.getContext('2d', { willReadFrequently: true }); cx.fillRect(0, 0, 9, 9); VCore.run(lm, cv, cx); }
 onmessage = async e => {

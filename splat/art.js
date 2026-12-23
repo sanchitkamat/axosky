@@ -16,7 +16,18 @@ const SVG = {
   chilli: wrap(`<defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a2b"/><stop offset=".5" stop-color="#e8150f"/><stop offset="1" stop-color="#8a0410"/></linearGradient></defs>
 <path d="M50 44c34-16 66-6 84 24 20 34 24 74 56 108-60 4-108-14-134-52C38 98 30 68 50 44Z" fill="url(#b)"/><path d="M62 66c-6 20 4 44 22 62" stroke="#fff" stroke-opacity=".8" stroke-width="10" stroke-linecap="round" fill="none"/>
 <path d="M36 58c4-20 22-32 46-28 14 2 22 8 28 16-20-4-36 2-46 14-10-6-18-6-28-2Z" fill="#3f9d2f"/><path d="M58 34C52 22 42 14 26 14" stroke="#3f9d2f" stroke-width="11" stroke-linecap="round" fill="none"/>`),
-  foil: wrap(`<path d="M100 8l78 26v62c0 48-34 80-78 98-44-18-78-50-78-98V34Z" fill="#7f8aa3"/><path d="M100 22l64 21v53c0 39-27 66-64 82-37-16-64-43-64-82V43Z" fill="#dfe6f2"/><path d="M100 22v156c-37-16-64-43-64-82V43Z" fill="#b4bfd3"/><path d="M52 62l34 26-26 22 40 34M148 58l-32 30 26 26-42 30" stroke="#fff" stroke-width="7" fill="none" stroke-linejoin="round"/>`),
+  shield: wrap(`<defs>
+<linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset=".28" stop-color="#ffc94d"/><stop offset=".55" stop-color="#b8690f"/><stop offset=".78" stop-color="#ffd772"/><stop offset="1" stop-color="#8a4408"/></linearGradient>
+<linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b1a2c"/><stop offset="1" stop-color="#22070f"/></linearGradient>
+<radialGradient id="g" cx=".5" cy=".36" r=".72"><stop offset="0" stop-color="#ff8a5a" stop-opacity=".2"/><stop offset=".62" stop-color="#e02a35" stop-opacity=".42"/><stop offset="1" stop-color="#7a0b22" stop-opacity=".82"/></radialGradient></defs>
+<path d="M150 6c38 20 84 30 134 30 4 128-22 236-134 296C38 272 12 164 16 36 66 36 112 26 150 6Z" fill="url(#s)"/>
+<path d="M150 6c38 20 84 30 134 30 4 128-22 236-134 296C38 272 12 164 16 36 66 36 112 26 150 6Zm0 34c-34 15-68 23-104 25-1 104 24 184 104 231 80-47 105-127 104-231-36-2-70-10-104-25Z" fill="url(#r)" fill-rule="evenodd"/>
+<path d="M150 40c-34 15-68 23-104 25-1 104 24 184 104 231 80-47 105-127 104-231-36-2-70-10-104-25Z" fill="url(#g)" stroke="#5a2406" stroke-width="4"/>
+<path d="M150 52c-31 13-61 20-93 23 0 30 2 57 8 81C96 118 130 84 172 60c-8-2-15-5-22-8Z" fill="#fff" fill-opacity=".2"/>
+<g fill="url(#r)" stroke="#6b2f06" stroke-width="2"><circle cx="150" cy="24" r="8"/><circle cx="31" cy="51" r="7"/><circle cx="269" cy="51" r="7"/><circle cx="42" cy="168" r="7"/><circle cx="258" cy="168" r="7"/><circle cx="150" cy="313" r="8"/><circle cx="82" cy="257" r="7"/><circle cx="218" cy="257" r="7"/></g>
+<g stroke="#5a2406" stroke-width="4" stroke-linejoin="round"><path d="M150 126c26-13 62 2 62 44 0 36-28 58-62 58s-62-22-62-58c0-42 36-57 62-44Z" fill="url(#r)"/><path d="M150 131c-11 12-27 14-40 7 10-3 15-9 23-12-6-4-10-10-10-16 11 1 18 7 24 14l3-20 3 20c6-7 13-13 24-14 0 6-4 12-10 16 8 3 13 9 23 12-13 7-29 5-40-7Z" fill="#7a0b22"/></g><path d="M105 166c2-13 9-22 20-26" stroke="#fff8dc" stroke-width="7" stroke-linecap="round" fill="none"/><g></g>`, 300, 340),
+  shieldicon: wrap(`<defs><linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset=".4" stop-color="#ffc94d"/><stop offset="1" stop-color="#a85a0c"/></linearGradient><linearGradient id="b" x2="0" y2="1"><stop offset="0" stop-color="#ff5b45"/><stop offset="1" stop-color="#8f0d22"/></linearGradient></defs><path d="M100 8c26 14 54 20 84 20 2 80-16 134-84 166C32 162 14 108 16 28c30 0 58-6 84-20Z" fill="url(#r)"/><path d="M100 32c-20 9-40 14-62 15 0 60 14 98 62 123Z" fill="url(#b)"/><path d="M100 32c20 9 40 14 62 15 0 60-14 98-62 123Z" fill="#7a0b22"/><path d="M100 62l12 25 27 4-20 19 5 27-24-13-24 13 5-27-20-19 27-4Z" fill="url(#r)"/>`),
+  foil: wrap(`<path d="M58 14h30c2 14 22 14 24 0h30l40 34-20 38-14-8v106H52V78l-14 8-20-38Z" fill="#6d7890"/><path d="M62 24h18c8 14 32 14 40 0h18l30 26-10 20-22-12v116H64V58L42 70 32 50Z" fill="#e3e9f4"/><path d="M100 36v138H64V58L42 70 32 50l30-26h18c5 8 12 12 20 12Z" fill="#b9c4d8"/><path d="M72 84l28 14 28-14M72 112l28 14 28-14M72 140l28 14 28-14" stroke="#7f8aa3" stroke-width="6" fill="none" stroke-linejoin="round"/>`),
   flour: wrap(`<path d="M52 44h96l20 128c2 14-8 22-20 22H52c-12 0-22-8-20-22Z" fill="#f3e4c8"/><path d="M52 44c14-22 82-22 96 0l-8 20H60Z" fill="#fffaf0"/><path d="M62 40c8-26 26-34 38-34s30 8 38 34c-20-10-56-10-76 0Z" fill="#fff"/><circle cx="100" cy="126" r="36" fill="#2f6bff"/><path d="M100 104v44M84 118c4 10 28 10 32 0M84 136c4 10 28 10 32 0" stroke="#fff" stroke-width="7" stroke-linecap="round" fill="none"/>`),
   dodge: wrap(`<g fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><path d="M112 40l60 60-60 60"/><path d="M56 40l60 60-60 60" stroke-opacity=".6"/></g>`),
   soda: wrap(`<path d="M58 40h84l-6 142c-1 8-6 12-14 12H78c-8 0-13-4-14-12Z" fill="#d81f3c"/><path d="M58 40h84l-2 38H60Z" fill="#fff"/><path d="M62 104h76l-2 40H64Z" fill="#ffc21a"/><path d="M106 40l14-34" stroke="#2f6bff" stroke-width="12" stroke-linecap="round"/><rect x="50" y="30" width="100" height="18" rx="9" fill="#8a0410"/>`),
@@ -60,7 +71,7 @@ for (const k in SVG) {
 export async function bake() {
   for (const k in SVG) {
     const i = IMG[k]; try { await i.decode(); } catch { }
-    const c = document.createElement('canvas'); c.width = 256; c.height = k === 'pan' ? 384 : 256;
+    const c = document.createElement('canvas'); c.width = 256; c.height = k === 'pan' ? 384 : k === 'shield' ? 290 : 256;
     c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); IMG[k] = c;
   }
 }
