@@ -1,5 +1,5 @@
 // Finds people in the camera picture, on the phone itself. No picture leaves the device.
-import './vcore.js?v=8';
+import './vcore.js?v=9';
 export const vision = { ready: false, failed: false, progress: 0, ms: 0, where: '' };
 let work = null, lm = null, busy = false, answer = null, sentAt = 0; const cv = document.createElement('canvas'); let cx = null;
 
@@ -13,7 +13,7 @@ export async function initVision(forceCpu, noWorker) {
     vision.progress = .85; const base = new URL('vendor', location.href).href;
     if (!noWorker && window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
       try {
-        work = new Worker('vworker.js?v=8');
+        work = new Worker('vworker.js?v=9');
         await new Promise((ok, no) => { const t = setTimeout(() => no(Error('slow')), 25000); work.onerror = e => { clearTimeout(t); no(Error(e.message || 'worker')); }; work.onmessage = e => { clearTimeout(t); e.data.ready ? (vision.where = 'worker ' + e.data.ready, ok()) : no(Error(e.data.bad)); }; work.postMessage({ model: model.slice().buffer, base, cpu: forceCpu }); });
         work.onmessage = e => answer?.(e.data); work.onerror = () => answer?.({ people: [], ms: 60 }); cx = cv.getContext('2d');
       } catch (e) { console.warn('worker aim unavailable, using main thread:', e.message); work?.terminate(); work = null; }

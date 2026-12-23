@@ -1,7 +1,7 @@
-import { URLS, IMG, bake, getSplat, warmSplats, juice } from './art.js?v=8';
-import { sfx, unlock, setMute } from './sfx.js?v=8';
-import { vision, initVision, look as lookOut, looking, hitZone, likeness } from './vision.js?v=8';
-import { hostParty, joinParty, practice, WEAPONS, CHEFS, flightOf } from './net.js?v=8';
+import { URLS, IMG, bake, getSplat, warmSplats, juice } from './art.js?v=9';
+import { sfx, unlock, setMute } from './sfx.js?v=9';
+import { vision, initVision, look as lookOut, looking, hitZone, likeness } from './vision.js?v=9';
+import { hostParty, joinParty, practice, WEAPONS, CHEFS, flightOf } from './net.js?v=9';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const COLS = ['#f5301f', '#f59300', '#3aa63f', '#2f6bff', '#a42be0'];
@@ -46,7 +46,7 @@ function lefty() { // mirror every control for left-handed players
 function speak(t) { if (opt.voice === 'off' || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = 1.15; u.pitch = 1.1; speechSynthesis.speak(u); } catch { } }
 
 /* ---------- screens ---------- */
-function show(s) { screen = s; document.body.dataset.screen = s; if (s === 'hud') { lefty(); barY = $('clock').getBoundingClientRect().top + 70; } }
+function show(s) { screen = s; document.body.dataset.screen = s; if (s === 'hud') { lefty(); barY = $('clock').getBoundingClientRect().top + 70; } setAim(); }
 let barY = 74;
 let sayT; function say(t) { $('msg').textContent = t || ''; clearTimeout(sayT); if (t) sayT = setTimeout(() => $('msg').textContent = '', 12000); }
 // If anything breaks, show it, so nobody is left with a dead screen.
@@ -106,13 +106,19 @@ function look(dy, dp) { // finger look, only when the phone gives no motion data
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], dirOf = (y, p) => [Math.sin(y) * Math.cos(p), Math.cos(y) * Math.cos(p), Math.sin(p)];
 let zoom = 1, zoomTo = 1;
 const focal = () => Math.max(video.videoWidth, video.videoHeight, 1) * cover().s / 1.25;
-function cover() { const w = video.videoWidth || W, h = video.videoHeight || H, s = Math.max(W / w, H / h) * zoom; return { s, x: W / 2 - w * s / 2, y: H / 2 - h * s / 2 }; }
-function project(d) { const z = dot(d, V.f), x = dot(d, V.r), y = dot(d, V.u), F = focal(); return { front: z > .08, x: W / 2 + F * x / Math.max(z, .08), y: H / 2 - F * y / Math.max(z, .08), a: Math.atan2(-y, x), F }; }
+// Upright, the thumbs need the lower part of the screen, so the aim point (and the middle of the camera picture) moves up.
+let AY = 0, VH = 0;
+function setAim() {
+  AY = screen === 'hud' && H > W ? clamp((barY + 24 + $('dodge').getBoundingClientRect().top) / 2, H * .36, H * .5) : H / 2; VH = 2 * Math.max(AY, H - AY);
+  document.documentElement.style.setProperty('--ay', AY + 'px'); video.style.top = AY - VH / 2 + 'px'; video.style.height = VH + 'px';
+}
+function cover() { const w = video.videoWidth || W, h = video.videoHeight || H, s = Math.max(W / w, VH / h) * zoom; return { s, x: W / 2 - w * s / 2, y: AY - h * s / 2 }; }
+function project(d) { const z = dot(d, V.f), x = dot(d, V.r), y = dot(d, V.u), F = focal(); return { front: z > .08, x: W / 2 + F * x / Math.max(z, .08), y: AY - F * y / Math.max(z, .08), a: Math.atan2(-y, x), F }; }
 
 function resize() {
   const w = innerWidth, h = innerHeight; D = Math.min(devicePixelRatio || 1, TIER[level].d); if (fx.width !== Math.round(w * D) || fx.height !== Math.round(h * D)) { fx.width = Math.round(w * D); fx.height = Math.round(h * D); }
   if (w !== W || h !== H) { const old = goo.width ? goo.cloneNode() : null; if (old) old.getContext('2d').drawImage(goo, 0, 0); W = w; H = h; goo.width = W * .6 | 0; goo.height = H * .6 | 0; gg.setTransform(goo.width / W, 0, 0, goo.height / H, 0, 0); if (old) gg.drawImage(old, 0, 0, W, H); }
-  if (screen === 'hud') { lefty(); barY = $('clock').getBoundingClientRect().top + 70; }
+  if (screen === 'hud') { lefty(); barY = $('clock').getBoundingClientRect().top + 70; } setAim();
 }
 addEventListener('resize', resize); applyOpts();
 for (const b of document.querySelectorAll('.optbtn')) b.onclick = () => { drawOpts(); $('opts').hidden = false; }; $('optdone').onclick = () => $('opts').hidden = true;
@@ -221,8 +227,8 @@ function pick() { // who is under the crosshair right now
   const c = { x: video.videoWidth / 2, y: video.videoHeight / 2 }; let best = null;
   for (const t of targets) { const [ox, oy] = turned(t.from), z = hitZone(t.o, { x: c.x - ox, y: c.y - oy }, t.o.size * { off: .02, normal: .13, strong: .26 }[opt.aim] + (opt.aim === 'off' ? 0 : 6) / cover().s); if (z && (!best || z === 'head')) best = { t, id: t.id, zone: z }; }
   if (best) return best;
-  for (const b of bots) { const p = who(b.id); if (!p?.alive) continue; const q = project(dirOf(b.yaw, b.pitch)); if (q.front) { const r = q.F * .13 * b.big, dx = W / 2 - q.x, dy = H / 2 - q.y; if (Math.hypot(dx, dy) < r) return { bot: b, id: b.id, zone: dy < -r * .2 && Math.abs(dx) < r * .5 ? 'head' : 'body' }; } }
-  const th = thingAt(W / 2, H / 2, .13); return th ? { thing: th } : null;
+  for (const b of bots) { const p = who(b.id); if (!p?.alive) continue; const q = project(dirOf(b.yaw, b.pitch)); if (q.front) { const r = q.F * .13 * b.big, dx = W / 2 - q.x, dy = AY - q.y; if (Math.hypot(dx, dy) < r) return { bot: b, id: b.id, zone: dy < -r * .2 && Math.abs(dx) < r * .5 ? 'head' : 'body' }; } }
+  const th = thingAt(W / 2, AY, .13); return th ? { thing: th } : null;
 }
 
 /* ---------- weapons ---------- */
@@ -269,7 +275,7 @@ function land(s) { // my throw arrives
     decals.push({ t0: now(), img: splat, id: t.id, tgt: t, u: clamp((px * ax + py * ay) / L2, -1, 2.4), v: clamp((py * ax - px * ay) / L2, -.8, .8), k: s.size * (s.hit.zone === 'head' ? .85 : 1.05) }); if (t.id) snap(t.id, s.skin); }
   else if (s.hit?.bot) { const b = s.hit.bot; b.hurt = now(); b.splat = splat; b.splatT = now(); }
   else { worlds.push({ t0: now(), img: splat, dir: s.dir, k: s.size * .55 }); if (worlds.length > 14) worlds.shift(); }
-  const p = s.hit && !s.hit.t || !s.hit ? project(s.hit?.bot ? dirOf(s.hit.bot.yaw, s.hit.bot.pitch) : s.dir) : { x: W / 2, y: H / 2 }; burst(p.x, p.y, c, 16 * s.size, clamp(3 / s.m, .35, 1));
+  const p = s.hit && !s.hit.t || !s.hit ? project(s.hit?.bot ? dirOf(s.hit.bot.yaw, s.hit.bot.pitch) : s.dir) : { x: W / 2, y: AY }; burst(p.x, p.y, c, 16 * s.size, clamp(3 / s.m, .35, 1));
 }
 function burst(x, y, c, n, k = 1) { if (!level) n = n >> 1; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (80 + Math.random() * 380) * k; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, r: (2 + Math.random() * 7) * k, c: c[1 + Math.random() * 2 | 0], t: .5 + Math.random() * .4 }); } if (bits.length > 160) bits.splice(0, bits.length - 160); }
 function snap(id, skin) { // a keepsake of the hit, kept on this phone only
@@ -296,7 +302,7 @@ function take(t) {
   else if (t.kind === 'pantry') { for (const k of GUNS) ammo[k] = Math.max(ammo[k], WEAPONS[k].mag); ammo.melon++; loads = {}; banner('All food restocked', '#ffe14d'); }
   else if (t.kind === 'stove') { if (HOLDS()) soda = now() + 8000; else net.send({ t: 'charge' }); ammo.chilli = Math.max(ammo.chilli, 2) + 1; banner(HOLDS() ? 'Quick throws for 8 seconds' : 'Storm charged up, +1 chilli', '#ff9a2b'); }
   else { things.splice(things.indexOf(t), 1); openCrate(p); }
-  if (t.kind !== 'crate') t.ready = now() + SPOTS[t.kind][1] * 1000; sfx.crate(); burst(W / 2, H / 2, juice('gold'), 18); drawSlots(); drawItems();
+  if (t.kind !== 'crate') t.ready = now() + SPOTS[t.kind][1] * 1000; sfx.crate(); burst(W / 2, AY, juice('gold'), 18); drawSlots(); drawItems();
 }
 function openCrate(p) {
   opened++;
@@ -314,10 +320,10 @@ function dodge() { const cd = 5000 * (chef().dodge || 1); if (!canAct() || now()
 function onEvent(m) {
   if (!S || screen !== 'hud') return; const a = who(m.from), b = who(m.to), toMe = m.to === me.id, byMe = m.from === me.id;
   if (m.e === 'throw' && toMe) { for (let i = 0; i < (m.n || 1); i++) incoming.push({ skin: m.w, t0: now(), f: m.f, x: W / 2 + (Math.random() - .5) * W * .5, y: H * .42 + (Math.random() - .5) * H * .3, spin: Math.random() * 10 - 5, size: WEAPONS[m.w]?.size || 1 }); sfx.come(m.w, incoming[incoming.length - 1].x > W / 2 ? .5 : -.5); }
-  if (m.e === 'block') { if (toMe) { sfx.block(); $('panup').classList.remove('bang'); void $('panup').offsetWidth; $('panup').classList.add('bang'); burst(W / 2, H / 2, juice(m.w), 24); banner('Blocked!', '#ffe14d'); } if (byMe) { sfx.block(); float('Blocked', '#fff'); } }
+  if (m.e === 'block') { if (toMe) { sfx.block(); $('panup').classList.remove('bang'); void $('panup').offsetWidth; $('panup').classList.add('bang'); burst(W / 2, AY, juice(m.w), 24); banner('Blocked!', '#ffe14d'); } if (byMe) { sfx.block(); float('Blocked', '#fff'); } }
   if (m.e === 'dodged') { if (toMe) { banner('Dodged!', '#8fd6ff'); incoming = []; } if (byMe) float('Dodged', '#8fd6ff'); }
   if (m.e === 'cloud') { if (toMe) float('Missed you', '#fff'); if (byMe) float('Lost in the flour', '#fff'); }
-  if (m.e === 'parry') { if (toMe) { sfx.parry(); banner('Perfect block! Sent it back', '#ffe14d'); speak('Perfect block!'); burst(W / 2, H / 2, juice('gold'), 24); } if (byMe) { sfx.block(); banner('It is coming back!', '#ff9a2b'); } }
+  if (m.e === 'parry') { if (toMe) { sfx.parry(); banner('Perfect block! Sent it back', '#ffe14d'); speak('Perfect block!'); burst(W / 2, AY, juice('gold'), 24); } if (byMe) { sfx.block(); banner('It is coming back!', '#ff9a2b'); } }
   if (m.e === 'foil' && byMe) banner('Armour on: soaks up 50 damage', '#dfe6f2');
   if (m.e === 'flour' && byMe) banner('Flour cloud: throws miss you for 5 seconds', '#fff');
   if (m.e === 'friend' && byMe) float('Team mate!', '#fff');
@@ -344,14 +350,14 @@ function feed(a, b, w) { const f = el('div', { className: 'fd' }, el('span', { t
 const light = p => ['#ff9a8f', '#ffc566', '#9be39d', '#a9c3ff', '#dcaaff'][p?.col ?? 0];
 function banner(t, c) { $('banner').replaceChildren(el('span', { textContent: t, style: 'color:' + c })); }
 let noteT; function note(t, ms = 1400) { $('note').textContent = t; clearTimeout(noteT); if (t && ms < 1e8) noteT = setTimeout(() => $('note').textContent = '', ms); }
-function float(t, c) { floats.push({ t, c, t0: now(), x: W / 2 + 40 + Math.random() * 20, y: H / 2 - 30 }); }
+function float(t, c) { floats.push({ t, c, t0: now(), x: W / 2 + 40 + Math.random() * 20, y: AY - 30 }); }
 function wipeGoo() { gg.clearRect(0, 0, W, H); drips = []; gooOn = false; goo.style.display = 'none'; }
 let gooTop = .6; // see-through from the start, gone in about four seconds
 function freshGoo(w) { const o = +goo.style.opacity || 0; if (gooOn && o < gooTop - .02) { gg.save(); gg.globalCompositeOperation = 'destination-in'; gg.globalAlpha = clamp(o / gooTop, 0, 1); gg.fillRect(0, 0, W, H); gg.restore(); } gooTop = w === 'egg' ? .7 : .6; goo.style.opacity = gooTop; }
 function splatMe(w) {
   const big = Math.min(W, H) * (w === 'melon' ? 1.5 : w === 'egg' ? 1.25 : .9), n = w === 'egg' ? 2 : 1; sfx.splat(w); freshGoo(w); gooAt = now(); if (!gooOn) { gooOn = true; goo.style.display = ''; }
   for (let i = 0; i < n; i++) { const s = big * (.85 + Math.random() * .3), x = W * (.3 + Math.random() * .4), y = H * (.28 + Math.random() * .4); gg.save(); gg.translate(x, y); gg.rotate(Math.random() * 6); gg.drawImage(getSplat(w, true), -s / 2, -s / 2, s, s); gg.restore(); const c = juice(w); for (let j = 0; j < 7; j++) drips.push({ x: x + (Math.random() - .5) * s * .6, y: y + Math.random() * s * .2, r: 3 + Math.random() * 8, v: 30 + Math.random() * 90, end: y + s * (.35 + Math.random() * .5), c: c[Math.random() < .5 ? 0 : 1] }); }
-  burst(W / 2, H / 2, juice(w), 26); shakeT = now() + 260; if (!store.get('wiped')) note('Rub the screen to wipe it clean', 3500);
+  burst(W / 2, AY, juice(w), 26); shakeT = now() + 260; if (!store.get('wiped')) note('Rub the screen to wipe it clean', 3500);
 }
 
 /* ---------- controls ---------- */
@@ -473,7 +479,7 @@ function drawTag(q, c) {
   const pal = p && mate(q), top = outline(q, c, !p ? '#ffffff' : !p.alive ? '#b9a6ad' : pal ? '#4dffa6' : '#ff3b30'); if (!p) return; const hatH = wear(q, c, p);
   if (p.pan && p.alive) { const w = r * 2.5; g.globalAlpha = .9; g.drawImage(IMG.shield, x - w / 2, y - r * .5, w, w * 1.13); g.globalAlpha = 1; }
   else if (p.foil > 0) { g.globalAlpha = .75; g.drawImage(IMG.foil, x - r * .75, y - r * .25, r * 1.5, r * 1.5); g.globalAlpha = 1; }
-  const t = tagFor(p, o, pal), w = t.w, above = top[1] - hatH - 40, side = above < barY + 18, ty = side ? Math.max(barY + 22, top[1]) : above, tx = clamp(side ? top[0] + r * .9 + w / 2 : top[0], w / 2 + 6, W - w / 2 - 6); // beside the head when there is no room above it
+  const t = tagFor(p, o, pal), w = t.w, above = top[1] - hatH - 40, side = above < barY + 18, ty = side ? Math.max(barY + 22, top[1]) : above, tx = clamp(side ? top[0] + r * .9 + w / 2 : top[0], w / 2 + 6, W - w / 2 - (ty < barY + 50 ? 62 : 6)); // beside the head when there is no room above it
   g.drawImage(t.cv, tx - w / 2, ty, w, 28);
   if (S.rotten === q.id) g.drawImage(S.mode === 'king' ? IMG.spatula : IMG.rotten, tx - 18, ty - 40, 36, 36);
 }
@@ -486,17 +492,17 @@ function world(t, dt) {
   }
   loot(t, dt);
 }
-function ring(k, col) { g.lineCap = 'round'; g.lineWidth = 8; g.strokeStyle = '#0007'; g.beginPath(); g.arc(W / 2, H / 2, 34, 0, 7); g.stroke(); g.strokeStyle = col; g.beginPath(); g.arc(W / 2, H / 2, 34, -1.57, -1.57 + Math.min(1, k) * 6.283); g.stroke(); }
+function ring(k, col) { g.lineCap = 'round'; g.lineWidth = 8; g.strokeStyle = '#0007'; g.beginPath(); g.arc(W / 2, AY, 34, 0, 7); g.stroke(); g.strokeStyle = col; g.beginPath(); g.arc(W / 2, AY, 34, -1.57, -1.57 + Math.min(1, k) * 6.283); g.stroke(); }
 function loot(t, dt) {
   const act = canAct(), T = now(); if (act && S.loot && T > crateAt && things.filter(x => x.kind === 'crate').length < (S.loot > 1 ? 3 : 1)) { dropCrate(); crateAt = T + (S.loot > 1 ? 8000 : 18000); }
-  things = things.filter(x => x.kind !== 'crate' || T - x.t0 < 40000); const over = act && !(aim && !aim.thing) ? thingAt(W / 2, H / 2, .16) : null;
+  things = things.filter(x => x.kind !== 'crate' || T - x.t0 < 40000); const over = act && !(aim && !aim.thing) ? thingAt(W / 2, AY, .16) : null;
   for (const x of things) {
     if (x.kind === 'crate') x.pitch = Math.max(gyro ? -.02 : V.pitch - .1, x.pitch - dt * .02); // drifts down, then rests in reach
     const q = project(dirOf(x.yaw, x.pitch)), rest = T < x.ready; if (q.front && q.x > -200 && q.x < W + 200) { const s = q.F * (x.kind === 'crate' ? .25 : .3); g.globalAlpha = rest ? .3 : 1; g.drawImage(IMG[x.kind], q.x - s / 2, q.y - s / 2 + Math.sin(t / 500 + x.yaw) * 4, s, s); g.globalAlpha = 1; if (rest) { g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '800 26px Saira,sans-serif'; g.fillText(Math.ceil((x.ready - T) / 1000), q.x, q.y + 8); } }
     if (x === over) { x.g += dt / .55; ring(x.g, '#ffd61f'); if (x.g >= 1) { take(x); break; } } else x.g = Math.max(0, x.g - dt * 2);
   }
-  if (gift) { const k = (T - gift.t0) / 1300; if (k >= 1) gift = null; else { const s = 90 * Math.min(1, k * 6); g.globalAlpha = clamp(3 - k * 3, 0, 1); g.drawImage(IMG[gift.k], W / 2 - s / 2, H * .5 - s / 2 - k * 70, s, s); g.globalAlpha = 1; } }
-  if (T < soda) { g.drawImage(IMG.soda, W / 2 + 46, H / 2 + 20, 26, 26); }
+  if (gift) { const k = (T - gift.t0) / 1300; if (k >= 1) gift = null; else { const s = 90 * Math.min(1, k * 6); g.globalAlpha = clamp(3 - k * 3, 0, 1); g.drawImage(IMG[gift.k], W / 2 - s / 2, AY - s / 2 - k * 70, s, s); g.globalAlpha = 1; } }
+  if (T < soda) { g.drawImage(IMG.soda, W / 2 + 46, AY + 20, 26, 26); }
   if (!act || !things.length) return; // direction bar: middle is straight ahead, the ends mean turn that way
   const w = W > H ? Math.min(300, W * .5) : W * .35, y = barY; g.fillStyle = '#16060f8c'; g.beginPath(); g.roundRect(W / 2 - w / 2 - 14, y - 12, w + 28, 24, 6); g.fill(); g.fillStyle = '#ffffff90'; g.fillRect(W / 2 - 1, y - 9, 2, 18);
   for (const x of things) { const d = wrapA(x.yaw - V.yaw), k = clamp(d / 1.5, -1, 1), px = W / 2 + k * w / 2, s = x.kind === 'crate' ? 28 : 22; g.globalAlpha = T < x.ready ? .35 : 1; g.drawImage(IMG[x.kind], px - s / 2, y - s / 2, s, s); if (Math.abs(k) === 1) { g.fillStyle = '#ffd61f'; g.beginPath(); g.moveTo(px + k * 21, y); g.lineTo(px + k * 14, y - 6); g.lineTo(px + k * 14, y + 6); g.fill(); } } g.globalAlpha = 1;
@@ -504,13 +510,13 @@ function loot(t, dt) {
 function splats(t, c) { // pulp stuck to people, following them
   for (const d of decals) { const q = targets.find(x => d.id ? x.id === d.id : x === d.tgt); if (!q) continue; const s = q.show, ax = s.hx - s.x, ay = s.hy - s.y, x = s.x + ax * d.u - ay * d.v, y = s.y + ay * d.u + ax * d.v, k = s.size * c.s * d.k; g.globalAlpha = clamp((3600 - (now() - d.t0)) / 1600, 0, 1) * .82; g.drawImage(d.img, c.x + x * c.s - k / 2, c.y + y * c.s - k / 2, k, k); } g.globalAlpha = 1; decals = decals.filter(d => now() - d.t0 < 3600);
 }
-const handAt = () => W > H ? [W * .66, H + 6] : [W * .62, H - 190];
+const handAt = () => W > H ? [W * .66, H + 6] : [W * (opt.hand === 'left' ? .52 : .48), H - 78];
 function held(t) { // the thing in your hand
-  if (!canAct() || panUp) return; const w = WEAPONS[gun], since = now() - lastShot, [x, y] = handAt(), up = clamp((since - 110) / 180, 0, 1), s = Math.min(W, H) * .2 * w.size ** .6; if (!ammo[gun] || !up) return; const k = isRot() ? 'rotten' : gun === 'tomato' && gold ? 'gold' : gun; g.save(); g.translate(x, y - s * .3 + (1 - up) * s + Math.sin(t / 420) * 4); g.rotate(-.18); g.drawImage(IMG[k], -s / 2, -s / 2, s, s); g.restore();
+  if (!canAct() || panUp) return; const w = WEAPONS[gun], since = now() - lastShot, [x, y] = handAt(), up = clamp((since - 110) / 180, 0, 1), s = Math.min(W, H) * (W > H ? .2 : .17) * w.size ** .6; if (!ammo[gun] || !up) return; const k = isRot() ? 'rotten' : gun === 'tomato' && gold ? 'gold' : gun; g.save(); g.translate(x, y - s * .3 + (1 - up) * s + Math.sin(t / 420) * 4); g.rotate(-.18); g.drawImage(IMG[k], -s / 2, -s / 2, s, s); g.restore();
 }
 function flights(t) {
   const [hx, hy] = handAt();
-  shots = shots.filter(s => { const k = (now() - s.t0) / s.f; if (k >= 1) { land(s); return false; } let q = { x: W / 2, y: H / 2 }; if (s.hit?.bot) q = project(dirOf(s.hit.bot.yaw, s.hit.bot.pitch)); else if (s.hit?.thing) q = project(dirOf(s.hit.thing.yaw, s.hit.thing.pitch)); else if (!s.hit?.t) q = project(s.dir); const e = 1 - (1 - k) ** 1.6, x = hx + (q.x - hx) * e + Math.sin(k * 3.14) * s.side, y = hy + (q.y - hy) * e - Math.sin(k * 3.14) * H * (.05 + s.m * .012), z = Math.min(W, H) * .3 * s.size ** .7 * (1 - e * (1 - clamp(1 / s.m, .06, .4))); g.globalAlpha = .25; for (let i = 1; i < (level ? 4 : 1); i++) { const u = Math.max(0, k - i * .05), v = 1 - (1 - u) ** 1.6; g.drawImage(IMG[s.skin], hx + (q.x - hx) * v + Math.sin(u * 3.14) * s.side - z * .4, hy + (q.y - hy) * v - Math.sin(u * 3.14) * H * (.05 + s.m * .012) - z * .4, z * .8, z * .8); } g.globalAlpha = 1; g.save(); g.translate(x, y); g.rotate(s.spin * k); g.drawImage(IMG[s.skin], -z / 2, -z / 2, z, z); g.restore(); return true; });
+  shots = shots.filter(s => { const k = (now() - s.t0) / s.f; if (k >= 1) { land(s); return false; } let q = { x: W / 2, y: AY }; if (s.hit?.bot) q = project(dirOf(s.hit.bot.yaw, s.hit.bot.pitch)); else if (s.hit?.thing) q = project(dirOf(s.hit.thing.yaw, s.hit.thing.pitch)); else if (!s.hit?.t) q = project(s.dir); const e = 1 - (1 - k) ** 1.6, x = hx + (q.x - hx) * e + Math.sin(k * 3.14) * s.side, y = hy + (q.y - hy) * e - Math.sin(k * 3.14) * H * (.05 + s.m * .012), z = Math.min(W, H) * .3 * s.size ** .7 * (1 - e * (1 - clamp(1 / s.m, .06, .4))); g.globalAlpha = .25; for (let i = 1; i < (level ? 4 : 1); i++) { const u = Math.max(0, k - i * .05), v = 1 - (1 - u) ** 1.6; g.drawImage(IMG[s.skin], hx + (q.x - hx) * v + Math.sin(u * 3.14) * s.side - z * .4, hy + (q.y - hy) * v - Math.sin(u * 3.14) * H * (.05 + s.m * .012) - z * .4, z * .8, z * .8); } g.globalAlpha = 1; g.save(); g.translate(x, y); g.rotate(s.spin * k); g.drawImage(IMG[s.skin], -z / 2, -z / 2, z, z); g.restore(); return true; });
   incoming = incoming.filter(s => { const k = (now() - s.t0) / s.f; if (k >= 1) return false; const e = k ** 2.4, z = Math.min(W, H) * (.05 + e * 1.1) * s.size ** .5; g.strokeStyle = `rgba(255,74,54,${.8 * (1 - e)})`; g.lineWidth = 6; g.beginPath(); g.arc(s.x, s.y, z * .5 + 40 * (1 - k), 0, 7); g.stroke(); g.save(); g.translate(s.x, s.y); g.rotate(s.spin * k); g.drawImage(IMG[s.skin], -z / 2, -z / 2, z, z); g.restore(); return true; });
 }
 let gooAt = 0; function hurtGoo(dt) {
